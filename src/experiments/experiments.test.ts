@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest';
+import { computeConfidence } from '../engine/confidence';
+import { buildEvents } from '../engine/events';
+import { generate } from '../engine/generate';
+import type { Experiment } from '../engine/types';
+import { BUILTIN_EXPERIMENTS, DEFAULT_EXPERIMENT_ID } from './builtin';
+import { parseExperiment, parseExperimentText, serializeExperiment } from './schema';
+import { readSavedExperiments, writeSavedExperiments } from './storage';
+
+function run(id: string, patch?: (p: Experiment) => Experiment) {
+  let p = BUILTIN_EXPERIMENTS.find((x) => x.id === id)!;
+  if (patch) p = patch(p);
+  const ep = generate(p.groups, p.episode, p.seed);
+  const res = computeConfidence(ep, p.knobs);
+  return { p, ep, res, events: buildEvents(ep, res, p.knobs.settleSteps) };
+}
+const resets = (r: ReturnType<typeof run>) =>
+  r.events.filter((e) => e.kind === 'counter-reset').length;
+
+describe('built-in experiments show what their note says', () => {
+  it('has 9 experiments with unique ids and the default among them', () => {
+    expect(BUILTIN_EXPERIMENTS.length).toBe(9);
+    expect(new Set(BUILTIN_EXPERIMENTS.map((p) => p.id)).size).toBe(9);
+    expect(BUILTIN_EXPERIMENTS.some((p) => p.id === DEFAULT_EXPERIMENT_ID)).toBe(true);
+  });
+
+  it('clear-winner: unique pose, no reset', () => {
+    const r = run('clear-winner');
+    expect(r.res.outcome).toMatchObject({ kind: 'unique', object: 'mug' });
+    expect(resets(r)).toBe(0);
+    expect(r.res.firstSendStep).toBeLessThan(r.res.doneStep);
+  });
+
+  it('close-race: repeated resets, messages withdrawn, time out', () => {
+    const r = run('close-race');
+    expect(r.res.outcome.kind).toBe('time-out');
+    expect(resets(r)).toBeGreaterThanOrEqual(3);
+    expect(r.res.firstSendStep).toBeGreaterThan(0);
+    expect(r.res.sentCount[r.ep.steps]).toBe(0);
+  });
+
+  it('symmetric-object-with-decoy: bowl first, reset, then 40 mug poses', () => {
+    const r = run('symmetric-object-with-decoy');
+    expect(r.ep.count).toBe(4700);
+    expect(r.res.outcome).toEqual({ kind: 'symmetric', step: 15, object: 'mug', poses: 40 });
+    const first = r.events.find((e) => e.kind === 'topset-start')!;
+    expect(first.text).toMatch(/bowl/);
+    expect(resets(r)).toBe(1);
+    expect(r.res.sentCount[13]).toBeGreaterThan(0);
+    expect(r.res.sentCount[13]).toBeLessThan(40);
+  });
+
+  it('continuous-symmetry: hundreds of poses, overlap stays above 0.9', () => {
+    const r = run('continuous-symmetry');
+    expect(r.res.outcome.kind).toBe('symmetric');
+    if (r.res.outcome.kind === 'symmetric') expect(r.res.outcome.poses).toBeGreaterThan(500);
+    for (let t = r.res.doneStep; t <= r.ep.steps; t++)
+      expect(r.res.overlap[t]).toBeGreaterThan(0.9);
+  });
+
+  it('unknown-object: no match, nothing sent, bursts keep sampling', () => {
+    const r = run('unknown-object');
+    expect(r.res.outcome.kind).toBe('no-match');
+    expect(r.res.firstSendStep).toBe(-1);
+    expect(r.ep.burst.reduce((s, v) => s + v, 0)).toBeGreaterThan(10);
+  });
+
+  it('wrong-survivor: the wrong object is recognized; a faster phantom prevents it', () => {
+    const r = run('wrong-survivor');
+    expect(r.ep.death[0]).toBe(5);
+    expect(r.res.outcome).toMatchObject({ kind: 'unique', object: 'bowl' });
+    const fixed = run('wrong-survivor', (p) => ({ ...p, knobs: { ...p.knobs, r0: 1.1 } }));
+    expect(fixed.res.outcome.kind).toBe('no-match');
+  });
+
+  it('top-set-deleted: first set settles, empties, a burst brings a new one', () => {
+    const r = run('top-set-deleted');
+    const kinds = r.events.map((e) => e.kind);
+    const order = ['settled', 'burst', 'topset-empty', 'topset-start', 'done'].map((k) =>
+      kinds.lastIndexOf(k as (typeof kinds)[number]),
+    );
+    expect(order.every((v) => v >= 0)).toBe(true);
+    expect(kinds.indexOf('settled')).toBeLessThan(kinds.indexOf('topset-empty'));
+    expect(kinds.indexOf('topset-empty')).toBeLessThan(kinds.lastIndexOf('topset-start'));
+    expect(r.res.outcome).toMatchObject({ object: 'mug' });
+  });
+
+  it('late-newcomer: projection recognizes it earlier', () => {
+    const plain = run('late-newcomer');
+    const proj = run('late-newcomer', (p) => ({
+      ...p,
+      knobs: { ...p.knobs, projectLateBorn: true },
+    }));
+    expect(plain.res.doneStep).toBeGreaterThan(20);
+    expect(proj.res.doneStep).toBeGreaterThan(0);
+    expect(proj.res.doneStep).toBeLessThan(plain.res.doneStep - 4);
+  });
+
+  it('noisy-tie: the counter keeps resetting; a higher temperature keeps both poses', () => {
+    const r = run('noisy-tie');
+    expect(resets(r)).toBeGreaterThanOrEqual(3);
+    const warm = run('noisy-tie', (p) => ({ ...p, knobs: { ...p.knobs, d: 4 } }));
+    expect(resets(warm)).toBeLessThan(resets(r));
+  });
+});
+
+describe('experiment files', () => {
+  it('round-trips every built-in experiment', () => {
+    for (const p of BUILTIN_EXPERIMENTS) {
+      const back = parseExperimentText(serializeExperiment(p));
+      expect(back).toEqual({ ok: true, experiment: p });
+    }
+  });
+
+  it('rejects foreign files and clamps wild numbers', () => {
+    expect(parseExperimentText('nope').ok).toBe(false);
+    expect(parseExperiment({ format: 'other', groups: [{}] }).ok).toBe(false);
+    expect(parseExperiment({ format: 'tbp-confidence-experiment', groups: [] }).ok).toBe(false);
+    const ok = parseExperiment({
+      format: 'tbp-confidence-experiment',
+      groups: [{ count: 50, rateMean: 99, born: { kind: 'range', from: -5, to: 9999 } }],
+      episode: { steps: 1e6 },
+      knobs: { tauTop: 7, curve: 'banana' },
+    });
+    expect(ok.ok).toBe(true);
+    if (ok.ok) {
+      expect(ok.experiment.episode.steps).toBe(200);
+      expect(ok.experiment.groups[0].rateMean).toBe(2);
+      expect(ok.experiment.groups[0].born).toEqual({ kind: 'range', from: 0, to: 200 });
+      expect(ok.experiment.knobs.tauTop).toBe(1);
+      expect(ok.experiment.knobs.curve).toBe('linear');
+    }
+  });
+
+  it('stores saved experiments and survives broken storage', () => {
+    const data = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+    } as unknown as Storage;
+    expect(readSavedExperiments(storage)).toEqual([]);
+    expect(writeSavedExperiments([BUILTIN_EXPERIMENTS[0]], storage)).toBe(true);
+    expect(readSavedExperiments(storage)).toEqual([BUILTIN_EXPERIMENTS[0]]);
+    data.set('tbp-confidence-experiments', '{broken');
+    expect(readSavedExperiments(storage)).toEqual([]);
+    const throwing = {
+      getItem: () => {
+        throw new Error('x');
+      },
+      setItem: () => {
+        throw new Error('x');
+      },
+    } as unknown as Storage;
+    expect(readSavedExperiments(throwing)).toEqual([]);
+    expect(writeSavedExperiments([], throwing)).toBe(false);
+  });
+});
