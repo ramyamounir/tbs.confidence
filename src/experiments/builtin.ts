@@ -38,14 +38,14 @@ export const BUILTIN_EXPERIMENTS: Experiment[] = [
   {
     id: 'clear-winner',
     name: 'clear-winner',
-    description: 'One hypothesis gains evidence faster than everything else.',
+    description: 'One hypothesis accumulates evidence faster than every other hypothesis.',
     expected:
-      'The correct mug pose pulls ahead, forms a top set of one, and the counter climbs to N without a reset. Messages start partway up the ramp; the episode ends as a unique pose.',
+      'The correct mug hypothesis becomes the most likely hypothesis and forms a top set of one. The symmetry counter reaches N without a reset. The LM sends its first message at step 7, while the discount is still rising, and the mug is recognized at step 9 with a unique pose.',
     seed: 3,
     episode: { ...DEFAULT_EPISODE, steps: 20 },
     groups: [
       g('mug correct', 'mug', 1, 1.6, 0, 0.08),
-      g('mug near-miss', 'mug', 300, 0.7, 0.2, 0.15),
+      g('mug similar poses', 'mug', 300, 0.7, 0.2, 0.15),
       background('mug', 1500),
       background('bowl', 1500),
       background('cup', 1500),
@@ -55,139 +55,139 @@ export const BUILTIN_EXPERIMENTS: Experiment[] = [
   {
     id: 'close-race',
     name: 'close-race',
-    description: 'Two objects gain evidence at almost the same rate.',
+    description: 'Hypotheses of two objects accumulate evidence at almost the same rate.',
     expected:
-      'Full confidence of the leader hovers just above 0.5 and the lead changes hands, so the top set keeps switching object and the counter resets each time. Messages are sent for a while and then withdrawn. Within 48 steps neither object reaches the done gate: time out.',
+      'The full confidence of the most likely hypothesis stays just above 0.5, and the most likely object alternates between mug and bowl. Each change of object replaces the top set and resets the counter. The LM sends messages for some steps and then stops. Neither object reaches the done gate within 48 steps, so the episode times out.',
     seed: 5,
     episode: { ...DEFAULT_EPISODE, steps: 48 },
     groups: [
-      g('mug best', 'mug', 1, 1.5, 0, 0.3),
-      g('bowl rival', 'bowl', 1, 1.4, 0, 0.3),
-      g('mug near-miss', 'mug', 200, 0.7, 0.2, 0.15),
+      g('mug best hypothesis', 'mug', 1, 1.5, 0, 0.3),
+      g('bowl best hypothesis', 'bowl', 1, 1.4, 0, 0.3),
+      g('mug similar poses', 'mug', 200, 0.7, 0.2, 0.15),
       background('mug', 1000),
       background('bowl', 1200),
     ],
     knobs: DEFAULT_KNOBS,
   },
   {
-    id: 'symmetric-object-with-decoy',
-    name: 'symmetric-object-with-decoy',
+    id: 'symmetric-object-overtakes',
+    name: 'symmetric-object-overtakes',
     description:
-      'A decoy object leads early, then 40 symmetric poses of the right object take over.',
+      'A wrong object has the most evidence at first. 40 symmetric hypotheses of the target object then overtake it.',
     expected:
-      'The bowl forms a top set first and its counter starts. It resets when the mug overtakes. The 40 symmetric mug poses then hold the top set for N steps and the episode ends as symmetric.',
+      'The bowl forms the first top set and its counter starts. The counter resets at step 9, when the mug hypotheses overtake the bowl. The 40 symmetric mug hypotheses then stay in the top set for N steps, and the mug is recognized at step 15 with 40 symmetric poses.',
     seed: 11,
     episode: DEFAULT_EPISODE,
     groups: [
-      g('mug symmetric', 'mug', 40, 1.45, 0, 0.03),
-      g('mug near-miss', 'mug', 400, 0.8, 0.12, 0.12),
+      g('mug symmetric poses', 'mug', 40, 1.45, 0, 0.03),
+      g('mug similar poses', 'mug', 400, 0.8, 0.12, 0.12),
       background('mug', 1200),
-      g('bowl early leader', 'bowl', 60, 1.7, 0, 0.03, { rateChange: { step: 8, rateMean: 0.56 } }),
+      g('bowl fast until step 8', 'bowl', 60, 1.7, 0, 0.03, {
+        rateChange: { step: 8, rateMean: 0.56 },
+      }),
       background('bowl', 1500),
       background('cup', 1200),
-      g('mug burst resampled', 'mug', 300, 0.9, 0.25, 0.15, {
+      g('mug born at steps 10 to 14', 'mug', 300, 0.9, 0.25, 0.15, {
         born: { kind: 'range', from: 10, to: 14 },
       }),
     ],
     knobs: DEFAULT_KNOBS,
   },
   {
-    id: 'continuous-symmetry',
-    name: 'continuous-symmetry',
-    description: 'A rotationally symmetric object: hundreds of poses fit equally well.',
-    expected:
-      'About 600 poses share the top set. A few drift in and out every step, but overlap stays above 0.9, so the counter still reaches N and the episode ends as symmetric.',
-    seed: 7,
-    episode: { ...DEFAULT_EPISODE, steps: 20 },
-    groups: [
-      g('can symmetric ring', 'can', 600, 1.4, 0, 0.05),
-      g('can tilted', 'can', 800, 0.75, 0.15, 0.15),
-      background('can', 1500),
-      background('mug', 1500),
-      background('bowl', 1500),
-    ],
-    knobs: DEFAULT_KNOBS,
-  },
-  {
     id: 'unknown-object',
     name: 'unknown-object',
-    description: 'Nothing in memory matches what is sensed.',
+    description: 'The sensed object has no model in the learning module.',
     expected:
-      'Every hypothesis gains evidence slower than the phantom, so "none of these" takes almost all of the confidence. Bursts keep resampling, no top set forms, nothing is sent: no match.',
+      'Every hypothesis accumulates evidence more slowly than the phantom, so "none of these" holds almost all of the confidence. Sampling bursts keep adding hypotheses, no top set forms, and the LM sends no message. The episode ends with no match.',
     seed: 13,
     episode: { ...DEFAULT_EPISODE, steps: 30 },
     groups: [
-      g('mug best effort', 'mug', 200, 0.55, 0.1, 0.15),
+      g('mug best matches', 'mug', 200, 0.55, 0.1, 0.15),
       background('mug', 1500),
       background('bowl', 1500),
       background('cup', 1500),
-      g('resampled', 'mug', 400, 0.45, 0.15, 0.15, { born: { kind: 'burst' } }),
+      g('mug born in bursts', 'mug', 400, 0.45, 0.15, 0.15, { born: { kind: 'burst' } }),
     ],
     knobs: DEFAULT_KNOBS,
   },
   {
-    id: 'wrong-survivor',
-    name: 'wrong-survivor',
+    id: 'single-object',
+    name: 'single-object',
     description:
-      'The correct pose is deleted early; a wrong object survives just above the phantom rate.',
+      'The learning module has a model of one object only, and the sensed object matches it poorly. Compare the result with and without the phantom.',
     expected:
-      'The mug pose starts slowly and is deleted at step 5. A bowl pose gaining 1.0 per step outgrows the phantom (0.8 per step) and is recognized, wrongly and late. Raise r0 above 1.0 and the result becomes no match.',
-    seed: 17,
-    episode: { ...DEFAULT_EPISODE, steps: 44, burstSlope: 0 },
+      'The best mug hypothesis gains 0.7 evidence per step and the phantom gains 0.8, so "none of these" holds most of the confidence and the episode ends with no match. Turn off the phantom in the Confidence tab. The total then contains only the mug, so the most likely hypothesis has full confidence 1.0 at every step. The top set shrinks without resetting the counter, and the mug is recognized at step 5 with 21 symmetric poses and less than 5 evidence.',
+    seed: 29,
+    episode: { ...DEFAULT_EPISODE, steps: 24, burstSlope: 0 },
     groups: [
-      g('mug correct, slow start', 'mug', 1, 0.2, 0, 0.05, {
-        rateChange: { step: 7, rateMean: 1.7 },
-      }),
-      g('bowl wrong survivor', 'bowl', 1, 1.0, 0, 0.04),
+      g('mug best hypothesis', 'mug', 1, 0.7, 0, 0.04),
+      g('mug similar poses', 'mug', 300, 0.3, 0.1, 0.1),
       background('mug', 1500),
-      background('bowl', 1500),
-      background('cup', 1500),
     ],
     knobs: DEFAULT_KNOBS,
   },
   {
     id: 'top-set-deleted',
     name: 'top-set-deleted',
-    description: 'The leading hypotheses stall, are deleted, and a sampling burst replaces them.',
+    description:
+      'The hypotheses in the top set stop gaining evidence and are deleted. A sampling burst adds new hypotheses.',
     expected:
-      'The first top set settles and messages are sent. Then its evidence stalls: full confidence decays as the phantom catches up, the set empties and the counter resets. A sampling burst adds hypotheses that start at zero evidence, so they need several steps to pass the phantom before a new top set forms and settles.',
+      'The first top set settles and the LM sends messages. From step 8 these hypotheses gain only 0.2 evidence per step. Their full confidence falls as the phantom overtakes them, the top set empties, and the counter resets. A sampling burst adds hypotheses that start at zero evidence, so they need several steps to exceed the phantom before a new top set forms and settles.',
     seed: 19,
     episode: { ...DEFAULT_EPISODE, steps: 48 },
     groups: [
-      g('mug first leaders', 'mug', 20, 1.5, 0, 0.03, { rateChange: { step: 8, rateMean: 0.2 } }),
+      g('mug first top set', 'mug', 20, 1.5, 0, 0.03, { rateChange: { step: 8, rateMean: 0.2 } }),
       background('mug', 1500),
       background('bowl', 1500),
-      g('mug resampled', 'mug', 250, 1.2, 0.3, 0.1, { born: { kind: 'burst' } }),
+      g('mug born in bursts', 'mug', 250, 1.2, 0.3, 0.1, { born: { kind: 'burst' } }),
     ],
     knobs: DEFAULT_KNOBS,
   },
   {
-    id: 'late-newcomer',
-    name: 'late-newcomer',
-    description: 'The right hypothesis only appears at step 10, for example from a top-down burst.',
+    id: 'late-born-vs-older-hypothesis',
+    name: 'late-born-vs-older-hypothesis',
+    description:
+      'Two hypotheses: a bowl hypothesis that exists from step 0, and a mug hypothesis that is added at step 5 and gains evidence faster.',
     expected:
-      'The newcomers gain 1.7 per step but start 10 steps behind the phantom, so recognition is late. Turn on "Project late-born hypotheses" in the Confidence tab to credit the missed steps and see it recognized much earlier.',
+      'The mug hypothesis gains 1.8 evidence per step and the bowl hypothesis gains 1.5, but the mug starts 5 steps later. The bowl reaches the done gate at step 8 and is recognized. The mug does not overtake it within the 24 steps. Turn on "Project late-born hypotheses" in the Confidence tab to credit the mug with the evidence it would have gained in the steps before it existed. The mug then overtakes the bowl at step 9 and is recognized at step 14.',
+    seed: 31,
+    episode: { ...DEFAULT_EPISODE, steps: 24, burstSlope: 0 },
+    groups: [
+      g('bowl born at step 0', 'bowl', 1, 1.5, 0, 0.03),
+      g('mug born at step 5', 'mug', 1, 1.8, 0, 0.03, { born: { kind: 'range', from: 5, to: 5 } }),
+    ],
+    knobs: DEFAULT_KNOBS,
+  },
+  {
+    id: 'late-born-vs-phantom',
+    name: 'late-born-vs-phantom',
+    description:
+      'The correct hypotheses are only added at step 10, for example by a sampling burst.',
+    expected:
+      'The 5 mug hypotheses added at step 10 gain 1.7 evidence per step, but they start 10 steps behind the phantom, so the mug is only recognized at step 28. Turn on "Project late-born hypotheses" in the Confidence tab to credit them with the evidence they would have gained in the steps before they existed. The mug is then recognized at step 18.',
     seed: 23,
     episode: { ...DEFAULT_EPISODE, steps: 40, burstSlope: 0 },
     groups: [
-      g('mug incumbents', 'mug', 300, 0.7, 0.08, 0.1),
+      g('mug born at step 0', 'mug', 300, 0.7, 0.08, 0.1),
       background('mug', 1500),
       background('bowl', 1500),
-      g('mug newcomers', 'mug', 5, 1.7, 0, 0.03, { born: { kind: 'range', from: 10, to: 10 } }),
+      g('mug born at step 10', 'mug', 5, 1.7, 0, 0.03, {
+        born: { kind: 'range', from: 10, to: 10 },
+      }),
     ],
     knobs: DEFAULT_KNOBS,
   },
   {
     id: 'noisy-tie',
     name: 'noisy-tie',
-    description: 'Two symmetric poses with noisy evidence.',
+    description: 'Two symmetric hypotheses with noisy evidence.',
     expected:
-      'The two poses drift more than one bit apart and back, so the top set flips between one and two members. Each flip drops overlap to 0.5 and resets the counter. Raise the temperature d to keep both in the set.',
+      'The evidence of the two hypotheses moves more than 1 apart and back, so the top set alternates between one and two members. Each change drops the overlap to 0.5 and resets the counter. Raise the temperature d to keep both hypotheses in the top set.',
     seed: 29,
     episode: { ...DEFAULT_EPISODE, steps: 40 },
     groups: [
-      g('mug two poses', 'mug', 2, 1.5, 0, 0.45),
-      g('mug near-miss', 'mug', 300, 0.7, 0.2, 0.15),
+      g('mug two symmetric poses', 'mug', 2, 1.5, 0, 0.45),
+      g('mug similar poses', 'mug', 300, 0.7, 0.2, 0.15),
       background('mug', 1500),
       background('bowl', 1500),
     ],
@@ -195,4 +195,4 @@ export const BUILTIN_EXPERIMENTS: Experiment[] = [
   },
 ];
 
-export const DEFAULT_EXPERIMENT_ID = 'symmetric-object-with-decoy';
+export const DEFAULT_EXPERIMENT_ID = 'symmetric-object-overtakes';

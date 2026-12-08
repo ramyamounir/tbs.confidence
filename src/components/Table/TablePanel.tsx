@@ -403,6 +403,7 @@ function ObjectsTab() {
   const mask = useMask();
   const t = useAppStore((s) => s.view.step);
   const select = useAppStore((s) => s.select);
+  const phantom = useAppStore((s) => s.experiment.knobs.phantomEnabled);
   const st = useMemo(() => stats(ep, res, t, 'object', mask), [ep, res, t, mask]);
   return (
     <>
@@ -411,7 +412,7 @@ function ObjectsTab() {
         <SummaryRow
           key={o}
           name={o}
-          sub={res.topObject[t] === oi ? 'leading' : undefined}
+          sub={res.topObject[t] === oi ? 'most likely' : undefined}
           color={catVar(oi)}
           s={st[oi]}
           onSelectAll={(add) => {
@@ -422,21 +423,23 @@ function ObjectsTab() {
           }}
         />
       ))}
-      <div
-        className={`${GRID} min-h-[30px] border-b border-l-2 border-border border-l-transparent px-3 font-mono text-[12px] text-muted`}
-      >
-        <span className="flex items-center gap-2 pl-6">
-          <span className="w-3 border-t border-dashed border-muted" aria-hidden="true" />
-          none of these (phantom)
-        </span>
-        <span className={WIDE} />
-        <span className="text-right">{fmt(res.phantomEvidence[t], 2)}</span>
-        <span className="text-right">{fmt(res.phantomConf[t], 3)}</span>
-        <span className={WIDE} />
-        <span className={WIDE} />
-        <span />
-        <span />
-      </div>
+      {phantom && (
+        <div
+          className={`${GRID} min-h-[30px] border-b border-l-2 border-border border-l-transparent px-3 font-mono text-[12px] text-muted`}
+        >
+          <span className="flex items-center gap-2 pl-6">
+            <span className="w-3 border-t border-dashed border-muted" aria-hidden="true" />
+            none of these (phantom)
+          </span>
+          <span className={WIDE} />
+          <span className="text-right">{fmt(res.phantomEvidence[t], 2)}</span>
+          <span className="text-right">{fmt(res.phantomConf[t], 3)}</span>
+          <span className={WIDE} />
+          <span className={WIDE} />
+          <span />
+          <span />
+        </div>
+      )}
     </>
   );
 }

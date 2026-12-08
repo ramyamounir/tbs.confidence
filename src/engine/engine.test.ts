@@ -224,7 +224,7 @@ describe('computeConfidence', () => {
     const row = Array.from({ length: 9 }, (_, t) => 4 * t);
     const ep = episode([row, row.map((v) => v - 0.2), row.map((v) => v - 6)], [0, 0, 0], ['mug']);
     const r = computeConfidence(ep, DEFAULT_KNOBS);
-    // phantom is 2 + 0.8t: at step 1 the two leaders (4 and 3.8) already hold 0.5 or more each
+    // phantom is 2 + 0.8t: at step 1 the two best hypotheses (4 and 3.8) already hold 0.5 or more each
     expect(Array.from(r.topSize)).toEqual([0, 2, 2, 2, 2, 2, 2, 2, 2]);
     expect(Array.from(r.counter)).toEqual([0, 0, 1, 2, 3, 4, 5, 6, 7]);
     expect(r.discount[4]).toBeCloseTo(0.6);
@@ -263,7 +263,7 @@ describe('computeConfidence', () => {
   });
 
   it('resets the counter across an empty top set', () => {
-    // bowl leads for 3 steps, a tie empties the top set, then the mug leads
+    // bowl has the most evidence for 3 steps, a tie empties the top set, then the mug has the most
     const mug = [0, 0, 0, 0, 40, 60, 80];
     const bowl = [0, 10, 20, 30, 40, 41, 42];
     const ep = episode([mug, bowl], [0, 1], ['mug', 'bowl']);

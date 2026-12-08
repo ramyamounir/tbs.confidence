@@ -101,7 +101,7 @@ export function TopSetSizeLane({ g, tokens }: LaneProps) {
       g={g}
       tokens={tokens}
       title="Top set size"
-      hint="Hypotheses of the leading object that pass the top set rule. Bar color is the object. Click a step to select its members."
+      hint="Hypotheses of the most likely object that pass the top set rule. Bar color is the object. Click a step to select its members."
       max={max}
       id="topsize"
       onPickStep={(t, add) => {

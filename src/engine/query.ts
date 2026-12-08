@@ -3,8 +3,8 @@ import type { Episode, Result } from './types';
 
 /*
  * Rule language of the Show and Select boxes. Space-separated terms, all must hold:
- *   object:mug   group:near   state:sent   (state: alive | held | sent | deleted)
- *   object:"mug"   group:"mug near-miss"   (quoted: the exact name, spaces allowed)
+ *   object:mug   group:similar   state:sent   (state: alive | held | sent | deleted)
+ *   object:"mug"   group:"mug similar poses"   (quoted: the exact name, spaces allowed)
  *   topset   entered   left   sent   alive   deleted   selected
  *   ev>10   full>=0.5   out<0.3   born>5   died=9   #17   #3,17,40 (ids)
  * Values are read at the cursor step. A leading "-" negates a term.

@@ -68,7 +68,7 @@ function ShowRow() {
 }
 
 const RULE_HELP =
-  'Terms are combined with AND and read at the cursor step.\nobject:mug  group:near  state:alive|held|sent|deleted\nobject:"mug"  group:"mug near-miss" (exact name)\ntopset  entered  left  sent  alive  deleted\nev>10  full>=0.5  out<0.3  born>5  died=9  #17  #3,17,40\nPrefix a term with - to exclude.';
+  'Terms are combined with AND and read at the cursor step.\nobject:mug  group:similar  state:alive|held|sent|deleted\nobject:"mug"  group:"mug similar poses" (exact name)\ntopset  entered  left  sent  alive  deleted\nev>10  full>=0.5  out<0.3  born>5  died=9  #17  #3,17,40\nPrefix a term with - to exclude.';
 
 /** The Show rule: what One object, the object chips and Show: Selection set, and anything typed on top. */
 function ShowRule() {
@@ -255,7 +255,7 @@ function Picking() {
           value={text}
           onChange={setSelectRule}
           placeholder={
-            byHand ? `${fmtInt(selection.length)} picked by hand` : 'e.g. group:near state:sent'
+            byHand ? `${fmtInt(selection.length)} picked by hand` : 'e.g. group:similar state:sent'
           }
           aria-label="Select rule: which hypotheses are selected"
           invalid={rule.error !== null}

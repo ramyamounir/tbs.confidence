@@ -114,7 +114,9 @@ function explain(
       text: `Full confidence ${fmt(full)} is below τ_send ${fmt(k.tauSend)} even without any discount.${
         gap === gap && gap > 0
           ? ` It is ${fmt(gap)} evidence behind the best hypothesis (${hypId(best)}).`
-          : ' The phantom and the other objects hold the rest of the weight.'
+          : k.phantomEnabled
+            ? ' The phantom and the other objects hold the rest of the weight.'
+            : ' The other objects hold the rest of the weight.'
       }`,
     };
   }
@@ -283,7 +285,7 @@ function HypothesisView({ h }: { h: number }) {
     .map((o, oi) => ({ o, v: res.objectBest[oi * ep.width + t] }))
     .filter((p) => p.v === p.v)
     .map((p) => `${p.o} ${fmt(p.v, 1)}`)
-    .concat(`phantom ${fmt(res.phantomEvidence[t], 1)}`);
+    .concat(k.phantomEnabled ? [`phantom ${fmt(res.phantomEvidence[t], 1)}`] : []);
   const at = selection.indexOf(h);
   const step = (d: number) => {
     const next = selection[(at + d + selection.length) % selection.length];
@@ -295,7 +297,7 @@ function HypothesisView({ h }: { h: number }) {
         { label: 'Weight', sub: '2^(E / d)', value: `2^${fmt(e / k.d, 2)}` },
         {
           label: 'Total',
-          sub: 'best of each object + phantom',
+          sub: k.phantomEnabled ? 'best of each object + phantom' : 'best of each object',
           value: (
             <>
               2^{fmt(totalLog, 2)}{' '}
@@ -312,7 +314,7 @@ function HypothesisView({ h }: { h: number }) {
             res.inTop[i] === 1
               ? `in · ${fmtInt(res.topSize[t])} members`
               : ep.objectOf[h] !== res.topObject[t]
-                ? 'out · not the leading object'
+                ? 'out · not the most likely object'
                 : 'out · below the cut',
         },
         {
@@ -470,7 +472,9 @@ function EpisodeView() {
               marks={k.topRule === 'tau' ? [{ at: k.tauTop, label: 'τ_top' }] : []}
             />
           ))}
-          <Bar label="none of these" value={res.phantomConf[t]} color="var(--faint)" />
+          {k.phantomEnabled && (
+            <Bar label="none of these" value={res.phantomConf[t]} color="var(--faint)" />
+          )}
           <p className="text-[11px] text-faint">
             Each object counts once, with its best hypothesis. Shares add up to 1.
           </p>
@@ -478,7 +482,7 @@ function EpisodeView() {
         <Table
           rows={[
             { label: 'Alive', value: `${fmtInt(ep.alive[t])} of ${fmtInt(ep.count)}` },
-            { label: 'Leading object', value: top >= 0 ? ep.objects[top] : '–' },
+            { label: 'Most likely object', value: top >= 0 ? ep.objects[top] : '–' },
             {
               label: 'Top set',
               value: res.topSize[t] > 0 ? `${fmtInt(res.topSize[t])} hypotheses` : 'empty',

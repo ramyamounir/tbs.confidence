@@ -17,7 +17,8 @@ Everything runs in the browser. Nothing is uploaded or fetched.
 ## Usage
 
 - **Experiments** (top bar) load built-in edge cases: a clear winner, a close race, a symmetric object
-  with a decoy, an unknown object, a wrong survivor, and more. Each has a note saying what to expect.
+  that overtakes a wrong object, an unknown object, a single object with and without the phantom,
+  and more. Each has a note saying what to expect.
 - **Your own experiments** (Experiment ▾ in the top bar): New… starts from scratch, Save as… keeps
   a copy of whatever is open, Rename… and Delete manage them. They are stored in this browser.
   Built-in experiments are never changed; edits to one stay temporary until you use Save as….
@@ -38,7 +39,7 @@ Everything runs in the browser. Nothing is uploaded or fetched.
   typed there (`full>0.1 -group:background`) hides the rest.
 - **Select** by clicking a line, dragging a box in a chart, clicking a step of the Top set size
   chart, clicking a group or state in the legend, using Quick sets, or typing a rule in the Select
-  box (`group:near state:sent`). The Select box always says what is selected: the rule, or the id
+  box (`group:similar state:sent`). The Select box always says what is selected: the rule, or the id
   list of a small hand-picked selection. While it holds a rule, the selection follows the rule as
   the step or the settings change. The selection is highlighted in every chart, the table, and the
   inspector.

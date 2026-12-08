@@ -39,8 +39,8 @@ describe('built-in experiments show what their note says', () => {
     expect(r.res.sentCount[r.ep.steps]).toBe(0);
   });
 
-  it('symmetric-object-with-decoy: bowl first, reset, then 40 mug poses', () => {
-    const r = run('symmetric-object-with-decoy');
+  it('symmetric-object-overtakes: bowl first, reset, then 40 mug poses', () => {
+    const r = run('symmetric-object-overtakes');
     expect(r.ep.count).toBe(4700);
     expect(r.res.outcome).toEqual({ kind: 'symmetric', step: 15, object: 'mug', poses: 40 });
     const first = r.events.find((e) => e.kind === 'topset-start')!;
@@ -50,14 +50,6 @@ describe('built-in experiments show what their note says', () => {
     expect(r.res.sentCount[13]).toBeLessThan(40);
   });
 
-  it('continuous-symmetry: hundreds of poses, overlap stays above 0.9', () => {
-    const r = run('continuous-symmetry');
-    expect(r.res.outcome.kind).toBe('symmetric');
-    if (r.res.outcome.kind === 'symmetric') expect(r.res.outcome.poses).toBeGreaterThan(500);
-    for (let t = r.res.doneStep; t <= r.ep.steps; t++)
-      expect(r.res.overlap[t]).toBeGreaterThan(0.9);
-  });
-
   it('unknown-object: no match, nothing sent, bursts keep sampling', () => {
     const r = run('unknown-object');
     expect(r.res.outcome.kind).toBe('no-match');
@@ -65,12 +57,33 @@ describe('built-in experiments show what their note says', () => {
     expect(r.ep.burst.reduce((s, v) => s + v, 0)).toBeGreaterThan(10);
   });
 
-  it('wrong-survivor: the wrong object is recognized; a faster phantom prevents it', () => {
-    const r = run('wrong-survivor');
-    expect(r.ep.death[0]).toBe(5);
+  it('single-object: no match with the phantom, recognized on almost no evidence without it', () => {
+    const r = run('single-object');
+    expect(r.ep.objects).toEqual(['mug']);
+    expect(r.res.outcome.kind).toBe('no-match');
+    expect(r.res.firstSendStep).toBe(-1);
+    const off = run('single-object', (p) => ({
+      ...p,
+      knobs: { ...p.knobs, phantomEnabled: false },
+    }));
+    expect(off.res.outcome).toEqual({ kind: 'symmetric', step: 5, object: 'mug', poses: 21 });
+    for (let t = 0; t <= off.ep.steps; t++) {
+      expect(off.res.objectConf[t]).toBeCloseTo(1, 5);
+      expect(off.res.phantomConf[t]).toBe(0);
+      expect(off.res.phantomEvidence[t]).toBeNaN();
+    }
+  });
+
+  it('late-born-vs-older-hypothesis: the older bowl wins; projecting late-born hypotheses lets the mug win', () => {
+    const r = run('late-born-vs-older-hypothesis');
+    expect(r.ep.count).toBe(2);
+    expect(Array.from(r.ep.birth)).toEqual([0, 5]);
     expect(r.res.outcome).toMatchObject({ kind: 'unique', object: 'bowl' });
-    const fixed = run('wrong-survivor', (p) => ({ ...p, knobs: { ...p.knobs, r0: 1.1 } }));
-    expect(fixed.res.outcome.kind).toBe('no-match');
+    const on = run('late-born-vs-older-hypothesis', (p) => ({
+      ...p,
+      knobs: { ...p.knobs, projectLateBorn: true },
+    }));
+    expect(on.res.outcome).toMatchObject({ kind: 'unique', object: 'mug' });
   });
 
   it('top-set-deleted: first set settles, empties, a burst brings a new one', () => {
@@ -85,9 +98,9 @@ describe('built-in experiments show what their note says', () => {
     expect(r.res.outcome).toMatchObject({ object: 'mug' });
   });
 
-  it('late-newcomer: projection recognizes it earlier', () => {
-    const plain = run('late-newcomer');
-    const proj = run('late-newcomer', (p) => ({
+  it('late-born-vs-phantom: projection recognizes it earlier', () => {
+    const plain = run('late-born-vs-phantom');
+    const proj = run('late-born-vs-phantom', (p) => ({
       ...p,
       knobs: { ...p.knobs, projectLateBorn: true },
     }));

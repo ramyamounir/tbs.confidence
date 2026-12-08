@@ -152,24 +152,40 @@ function ConfidenceTab() {
         onChange={(d) => set({ d })}
         title="A hypothesis d evidence behind the best has half its weight"
       />
-      <h4 className={sub}>Phantom ("none of these")</h4>
-      <Slider
-        label="Start evidence E0"
-        value={k.e0}
-        min={-5}
-        max={20}
-        step={0.5}
-        onChange={(e0) => set({ e0 })}
+      <Toggle
+        className="mt-3 mb-1"
+        label={
+          <span className="text-[11px] font-semibold text-muted">Phantom ("none of these")</span>
+        }
+        checked={k.phantomEnabled}
+        onChange={(phantomEnabled) => set({ phantomEnabled })}
       />
-      <Slider
-        label="Growth per step r0"
-        value={k.r0}
-        min={0}
-        max={2}
-        step={0.05}
-        onChange={(r0) => set({ r0 })}
-      />
-      <RateCheck />
+      {k.phantomEnabled ? (
+        <>
+          <Slider
+            label="Start evidence E0"
+            value={k.e0}
+            min={-5}
+            max={20}
+            step={0.5}
+            onChange={(e0) => set({ e0 })}
+          />
+          <Slider
+            label="Growth per step r0"
+            value={k.r0}
+            min={0}
+            max={2}
+            step={0.05}
+            onChange={(r0) => set({ r0 })}
+          />
+          <RateCheck />
+        </>
+      ) : (
+        <p className="text-[11px] text-faint">
+          Off: the total contains only the best weight of each object. With one object, its most
+          likely hypothesis has full confidence 1.0 whatever its evidence.
+        </p>
+      )}
       <Toggle
         className="mt-2"
         label={<span className="text-[12px]">Project late-born hypotheses</span>}

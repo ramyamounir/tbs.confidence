@@ -194,6 +194,7 @@ export function ValueLane({ metric, title, hint, height, g, tokens, thresholds =
   const show = useAppStore((s) => s.view.show);
   const colorBy = useAppStore((s) => s.view.color);
   const step = useAppStore((s) => s.view.step);
+  const phantom = useAppStore((s) => s.experiment.knobs.phantomEnabled);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const yView = useZoom((z) => z.y[metric]);
@@ -435,7 +436,7 @@ export function ValueLane({ metric, title, hint, height, g, tokens, thresholds =
               strokeLinejoin="round"
             />
           ))}
-          {metric !== 'output' && (
+          {metric !== 'output' && phantom && (
             <path
               d={linePath(metric === 'evidence' ? res.phantomEvidence : res.phantomConf, g.x, y)}
               fill="none"

@@ -91,6 +91,9 @@ export function metricExtent(
       if (v > hi) hi = v;
     }
   }
-  for (let t = 0; t < width; t++) hi = Math.max(hi, res.phantomEvidence[t]);
+  for (let t = 0; t < width; t++) {
+    const p = res.phantomEvidence[t];
+    if (p > hi) hi = p;
+  }
   return lo === Infinity ? [0, 1] : [Math.min(lo, 0), hi];
 }

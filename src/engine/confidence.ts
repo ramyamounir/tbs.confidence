@@ -19,6 +19,7 @@ function projected(ep: Episode, h: number, t: number, e: number, trustSteps: num
 /**
  * The confidence pipeline, per step:
  *   weight = 2^(E / d); total = best weight of each object + phantom weight 2^((E0 + r0 * clock) / d)
+ *   (without the phantom the total is the best weights alone)
  *   full confidence = weight / total
  *   top set = hypotheses of the top object with full confidence >= tauTop (or Monty's x-percent rule)
  *   counter += 1 if overlap(previous top set, top set) > 0.9, else reset
@@ -60,8 +61,8 @@ export function computeConfidence(ep: Episode, knobs: Knobs): Result {
 
   for (let t = 0; t < width; t++) {
     if (t > 0) clock++;
-    const pe = knobs.e0 + knobs.r0 * clock;
-    phantomEvidence[t] = pe;
+    const pe = knobs.phantomEnabled ? knobs.e0 + knobs.r0 * clock : -Infinity;
+    phantomEvidence[t] = knobs.phantomEnabled ? pe : NaN;
 
     best.fill(-Infinity);
     let top = -1;
@@ -89,10 +90,10 @@ export function computeConfidence(ep: Episode, knobs: Knobs): Result {
     // log2(total), shifted by the largest exponent.
     let m = pe / d;
     for (let o = 0; o < nObj; o++) if (best[o] / d > m) m = best[o] / d;
-    let sum = Math.pow(2, pe / d - m);
+    let sum = pe > -Infinity ? Math.pow(2, pe / d - m) : 0;
     for (let o = 0; o < nObj; o++) if (best[o] > -Infinity) sum += Math.pow(2, best[o] / d - m);
     const logTotal = m + Math.log2(sum);
-    phantomConf[t] = Math.pow(2, pe / d - logTotal);
+    phantomConf[t] = pe > -Infinity ? Math.pow(2, pe / d - logTotal) : 0;
     for (let o = 0; o < nObj; o++) {
       if (best[o] > -Infinity) {
         objectBest[o * width + t] = best[o];
