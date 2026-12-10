@@ -222,7 +222,7 @@ export function createAppStore(storage?: Storage) {
         sidebarOpen: typeof innerWidth !== 'number' || innerWidth >= 900,
         inspectorOpen: true,
         modal: null,
-        knobTab: 'symmetry',
+        knobTab: 'episode',
         tableTab: 'groups',
         rowFilter: 'all',
         toast: null,

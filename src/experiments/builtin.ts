@@ -195,4 +195,4 @@ export const BUILTIN_EXPERIMENTS: Experiment[] = [
   },
 ];
 
-export const DEFAULT_EXPERIMENT_ID = 'symmetric-object-overtakes';
+export const DEFAULT_EXPERIMENT_ID = 'clear-winner';
