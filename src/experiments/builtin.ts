@@ -98,7 +98,7 @@ export const BUILTIN_EXPERIMENTS: Experiment[] = [
     name: 'unknown-object',
     description: 'The sensed object has no model in the learning module.',
     expected:
-      'Every hypothesis accumulates evidence more slowly than the phantom, so "none of these" holds almost all of the confidence. Sampling bursts keep adding hypotheses, no top set forms, and the LM sends no message. The episode ends with no match.',
+      'Every hypothesis accumulates evidence more slowly than the baseline, so the baseline holds almost all of the confidence. Sampling bursts keep adding hypotheses, no top set forms, and the LM sends no message. The episode ends with no match.',
     seed: 13,
     episode: { ...DEFAULT_EPISODE, steps: 30 },
     groups: [
@@ -114,9 +114,9 @@ export const BUILTIN_EXPERIMENTS: Experiment[] = [
     id: 'single-object',
     name: 'single-object',
     description:
-      'The learning module has a model of one object only, and the sensed object matches it poorly. Compare the result with and without the phantom.',
+      'The learning module has a model of one object only, and the sensed object matches it poorly. Compare the result with and without the baseline.',
     expected:
-      'The best mug hypothesis gains 0.7 evidence per step and the phantom gains 0.8, so "none of these" holds most of the confidence and the episode ends with no match. Turn off the phantom in the Confidence tab. The total then contains only the mug, so the most likely hypothesis has full confidence 1.0 at every step. The top set shrinks without resetting the counter, and the mug is recognized at step 5 with 21 symmetric poses and less than 5 evidence.',
+      'The best mug hypothesis gains 0.7 evidence per step and the baseline gains 0.8, so it holds most of the confidence and the episode ends with no match. Turn off the baseline in the Confidence tab. The total then contains only the mug, so the most likely hypothesis has full confidence 1.0 at every step. The top set shrinks without resetting the counter, and the mug is recognized at step 5 with 21 symmetric poses and less than 5 evidence.',
     seed: 29,
     episode: { ...DEFAULT_EPISODE, steps: 24, burstSlope: 0 },
     groups: [
@@ -132,7 +132,7 @@ export const BUILTIN_EXPERIMENTS: Experiment[] = [
     description:
       'The hypotheses in the top set stop gaining evidence and are deleted. A sampling burst adds new hypotheses.',
     expected:
-      'The first top set settles and the LM sends messages. From step 8 these hypotheses gain only 0.2 evidence per step. Their full confidence falls as the phantom overtakes them, the top set empties, and the counter resets. A sampling burst adds hypotheses that start at zero evidence, so they need several steps to exceed the phantom before a new top set forms and settles.',
+      'The first top set settles and the LM sends messages. From step 8 these hypotheses gain only 0.2 evidence per step. Their full confidence falls as the baseline overtakes them, the top set empties, and the counter resets. A sampling burst adds hypotheses that start at zero evidence, so they need several steps to exceed the baseline before a new top set forms and settles.',
     seed: 19,
     episode: { ...DEFAULT_EPISODE, steps: 48 },
     groups: [
@@ -159,12 +159,12 @@ export const BUILTIN_EXPERIMENTS: Experiment[] = [
     knobs: DEFAULT_KNOBS,
   },
   {
-    id: 'late-born-vs-phantom',
-    name: 'late-born-vs-phantom',
+    id: 'late-born-vs-baseline',
+    name: 'late-born-vs-baseline',
     description:
       'The correct hypotheses are only added at step 10, for example by a sampling burst.',
     expected:
-      'The 5 mug hypotheses added at step 10 gain 1.7 evidence per step, but they start 10 steps behind the phantom, so the mug is only recognized at step 28. Turn on "Project late-born hypotheses" in the Confidence tab to credit them with the evidence they would have gained in the steps before they existed. The mug is then recognized at step 18.',
+      'The 5 mug hypotheses added at step 10 gain 1.7 evidence per step, but they start 10 steps behind the baseline, so the mug is only recognized at step 28. Turn on "Project late-born hypotheses" in the Confidence tab to credit them with the evidence they would have gained in the steps before they existed. The mug is then recognized at step 18.',
     seed: 23,
     episode: { ...DEFAULT_EPISODE, steps: 40, burstSlope: 0 },
     groups: [

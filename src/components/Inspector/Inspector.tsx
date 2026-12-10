@@ -114,8 +114,8 @@ function explain(
       text: `Full confidence ${fmt(full)} is below τ_send ${fmt(k.tauSend)} even without any discount.${
         gap === gap && gap > 0
           ? ` It is ${fmt(gap)} evidence behind the best hypothesis (${hypId(best)}).`
-          : k.phantomEnabled
-            ? ' The phantom and the other objects hold the rest of the weight.'
+          : k.baselineEnabled
+            ? ' The baseline and the other objects hold the rest of the weight.'
             : ' The other objects hold the rest of the weight.'
       }`,
     };
@@ -271,6 +271,7 @@ function HypothesisView({ h }: { h: number }) {
   const selection = useAppStore((s) => s.selection);
   const select = useAppStore((s) => s.select);
   const setStep = useAppStore((s) => s.setStep);
+  const setUi = useAppStore((s) => s.setUi);
   const i = h * ep.width + t;
   const state = stateAt(ep, res, h, t);
   const live = state !== 'unborn' && state !== 'deleted';
@@ -285,7 +286,7 @@ function HypothesisView({ h }: { h: number }) {
     .map((o, oi) => ({ o, v: res.objectBest[oi * ep.width + t] }))
     .filter((p) => p.v === p.v)
     .map((p) => `${p.o} ${fmt(p.v, 1)}`)
-    .concat(k.phantomEnabled ? [`phantom ${fmt(res.phantomEvidence[t], 1)}`] : []);
+    .concat(k.baselineEnabled ? [`baseline ${fmt(res.baselineEvidence[t], 1)}`] : []);
   const at = selection.indexOf(h);
   const step = (d: number) => {
     const next = selection[(at + d + selection.length) % selection.length];
@@ -297,7 +298,7 @@ function HypothesisView({ h }: { h: number }) {
         { label: 'Weight', sub: '2^(E / d)', value: `2^${fmt(e / k.d, 2)}` },
         {
           label: 'Total',
-          sub: k.phantomEnabled ? 'best of each object + phantom' : 'best of each object',
+          sub: k.baselineEnabled ? 'best of each object + baseline' : 'best of each object',
           value: (
             <>
               2^{fmt(totalLog, 2)}{' '}
@@ -340,26 +341,36 @@ function HypothesisView({ h }: { h: number }) {
             Hypothesis
             {selection.length > 1 ? ` ${at + 1} of ${fmtInt(selection.length)} selected` : ''}
           </span>
-          {selection.length > 1 && (
-            <span className="flex gap-1">
-              <Button
-                size="sm"
-                onClick={() => step(-1)}
-                aria-label="Previous selected hypothesis"
-                className="w-7 px-0"
-              >
-                ‹
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => step(1)}
-                aria-label="Next selected hypothesis"
-                className="w-7 px-0"
-              >
-                ›
-              </Button>
-            </span>
-          )}
+          <span className="flex gap-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setUi({ modal: 'equations' })}
+              title="The equations, with the numbers of this hypothesis at this step"
+            >
+              Equations
+            </Button>
+            {selection.length > 1 && (
+              <>
+                <Button
+                  size="sm"
+                  onClick={() => step(-1)}
+                  aria-label="Previous selected hypothesis"
+                  className="w-7 px-0"
+                >
+                  ‹
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => step(1)}
+                  aria-label="Next selected hypothesis"
+                  className="w-7 px-0"
+                >
+                  ›
+                </Button>
+              </>
+            )}
+          </span>
         </div>
         <div className="mt-0.5 flex items-baseline gap-2">
           <span className="font-mono text-[22px] leading-tight font-medium text-text">
@@ -472,8 +483,8 @@ function EpisodeView() {
               marks={k.topRule === 'tau' ? [{ at: k.tauTop, label: 'τ_top' }] : []}
             />
           ))}
-          {k.phantomEnabled && (
-            <Bar label="none of these" value={res.phantomConf[t]} color="var(--faint)" />
+          {k.baselineEnabled && (
+            <Bar label="baseline" value={res.baselineConf[t]} color="var(--faint)" />
           )}
           <p className="text-[11px] text-faint">
             Each object counts once, with its best hypothesis. Shares add up to 1.

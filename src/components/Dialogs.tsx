@@ -7,6 +7,7 @@ import { LIMITS } from '../experiments/schema';
 import { isEdited, isOwn, useAppStore } from '../state/store';
 import { fmtInt } from '../util/format';
 import { Button } from './ui/Button';
+import { EquationsDialog } from './Equations/EquationsDialog';
 import { Modal } from './ui/Modal';
 import { TextInput } from './ui/TextInput';
 
@@ -243,6 +244,7 @@ export function Dialogs() {
   if (modal === 'new' || modal === 'saveAs' || modal === 'rename' || modal === 'export')
     return <NameDialog key={modal} kind={modal} onClose={close} />;
   if (modal === 'shortcuts') return <Shortcuts onClose={close} />;
+  if (modal === 'equations') return <EquationsDialog onClose={close} />;
   return null;
 }
 

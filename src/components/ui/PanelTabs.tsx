@@ -48,7 +48,7 @@ export function PanelTabs<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={onKeyDown}
-      className="flex gap-5 border-b border-border"
+      className="flex gap-3.5 border-b border-border"
     >
       {tabs.map((t) => {
         const selected = t.id === value;

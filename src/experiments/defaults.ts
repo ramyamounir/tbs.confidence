@@ -2,7 +2,7 @@ import type { EpisodeKnobs, Experiment, Group, Knobs } from '../engine/types';
 
 export const DEFAULT_KNOBS: Knobs = {
   d: 1,
-  phantomEnabled: true,
+  baselineEnabled: true,
   e0: 2,
   r0: 0.8,
   projectLateBorn: false,

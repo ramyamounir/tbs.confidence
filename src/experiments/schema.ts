@@ -40,7 +40,8 @@ export function cleanKnobs(v: unknown): Knobs {
   const d = DEFAULT_KNOBS;
   return {
     d: num(k.d, d.d, 0.1, 20),
-    phantomEnabled: bool(k.phantomEnabled, d.phantomEnabled),
+    // `phantomEnabled` is the name this knob had in files saved before the rename.
+    baselineEnabled: bool(k.baselineEnabled ?? k.phantomEnabled, d.baselineEnabled),
     e0: num(k.e0, d.e0, -20, 50),
     r0: num(k.r0, d.r0, 0, 2),
     projectLateBorn: bool(k.projectLateBorn, d.projectLateBorn),

@@ -49,9 +49,9 @@ export type Curve = 'linear' | 'exponential' | 'power' | 'step';
 export interface Knobs {
   /** Temperature: weight = 2^(E / d). */
   d: number;
-  /** `false` leaves the phantom out of the total: the best object then always has full confidence 1. */
-  phantomEnabled: boolean;
-  /** Phantom ("none of these") starting evidence and growth per step. */
+  /** `false` leaves the baseline out of the total: the best object then always has full confidence 1. */
+  baselineEnabled: boolean;
+  /** Baseline starting evidence and growth per step. */
   e0: number;
   r0: number;
   projectLateBorn: boolean;
@@ -157,9 +157,9 @@ export interface Result {
   overlap: Float32Array;
   counter: Int32Array;
   discount: Float32Array;
-  /** NaN when the phantom is off. */
-  phantomEvidence: Float32Array;
-  phantomConf: Float32Array;
+  /** NaN when the baseline is off. */
+  baselineEvidence: Float32Array;
+  baselineConf: Float32Array;
   /** Most likely hypothesis per step (-1 if none alive). */
   mlh: Int32Array;
   /** index = o * width + t */

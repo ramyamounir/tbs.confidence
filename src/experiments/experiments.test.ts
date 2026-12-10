@@ -57,20 +57,20 @@ describe('built-in experiments show what their note says', () => {
     expect(r.ep.burst.reduce((s, v) => s + v, 0)).toBeGreaterThan(10);
   });
 
-  it('single-object: no match with the phantom, recognized on almost no evidence without it', () => {
+  it('single-object: no match with the baseline, recognized on almost no evidence without it', () => {
     const r = run('single-object');
     expect(r.ep.objects).toEqual(['mug']);
     expect(r.res.outcome.kind).toBe('no-match');
     expect(r.res.firstSendStep).toBe(-1);
     const off = run('single-object', (p) => ({
       ...p,
-      knobs: { ...p.knobs, phantomEnabled: false },
+      knobs: { ...p.knobs, baselineEnabled: false },
     }));
     expect(off.res.outcome).toEqual({ kind: 'symmetric', step: 5, object: 'mug', poses: 21 });
     for (let t = 0; t <= off.ep.steps; t++) {
       expect(off.res.objectConf[t]).toBeCloseTo(1, 5);
-      expect(off.res.phantomConf[t]).toBe(0);
-      expect(off.res.phantomEvidence[t]).toBeNaN();
+      expect(off.res.baselineConf[t]).toBe(0);
+      expect(off.res.baselineEvidence[t]).toBeNaN();
     }
   });
 
@@ -98,9 +98,9 @@ describe('built-in experiments show what their note says', () => {
     expect(r.res.outcome).toMatchObject({ object: 'mug' });
   });
 
-  it('late-born-vs-phantom: projection recognizes it earlier', () => {
-    const plain = run('late-born-vs-phantom');
-    const proj = run('late-born-vs-phantom', (p) => ({
+  it('late-born-vs-baseline: projection recognizes it earlier', () => {
+    const plain = run('late-born-vs-baseline');
+    const proj = run('late-born-vs-baseline', (p) => ({
       ...p,
       knobs: { ...p.knobs, projectLateBorn: true },
     }));
@@ -123,6 +123,14 @@ describe('experiment files', () => {
       const back = parseExperimentText(serializeExperiment(p));
       expect(back).toEqual({ ok: true, experiment: p });
     }
+  });
+
+  it('reads the baseline switch under its old name', () => {
+    const file = JSON.parse(serializeExperiment(BUILTIN_EXPERIMENTS[0]));
+    delete file.knobs.baselineEnabled;
+    file.knobs.phantomEnabled = false;
+    const back = parseExperiment(file);
+    expect(back.ok && back.experiment.knobs.baselineEnabled).toBe(false);
   });
 
   it('rejects foreign files and clamps wild numbers', () => {

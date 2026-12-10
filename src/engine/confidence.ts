@@ -6,7 +6,13 @@ import { type Episode, type Knobs, type Outcome, type Result } from './types';
  * it would have gained at its own average rate over the steps it missed, trusted in proportion to
  * its age (full trust from `trustSteps` steps).
  */
-function projected(ep: Episode, h: number, t: number, e: number, trustSteps: number): number {
+export function projected(
+  ep: Episode,
+  h: number,
+  t: number,
+  e: number,
+  trustSteps: number,
+): number {
   const b = ep.birth[h];
   if (b === 0) return e;
   const age = t - b;
@@ -18,8 +24,8 @@ function projected(ep: Episode, h: number, t: number, e: number, trustSteps: num
 
 /**
  * The confidence pipeline, per step:
- *   weight = 2^(E / d); total = best weight of each object + phantom weight 2^((E0 + r0 * clock) / d)
- *   (without the phantom the total is the best weights alone)
+ *   weight = 2^(E / d); total = best weight of each object + baseline weight 2^((E0 + r0 * clock) / d)
+ *   (without the baseline the total is the best weights alone)
  *   full confidence = weight / total
  *   top set = hypotheses of the top object with full confidence >= tauTop (or Monty's x-percent rule)
  *   counter += 1 if overlap(previous top set, top set) > 0.9, else reset
@@ -39,8 +45,8 @@ export function computeConfidence(ep: Episode, knobs: Knobs): Result {
   const overlap = new Float32Array(width).fill(NaN);
   const counter = new Int32Array(width);
   const discount = new Float32Array(width);
-  const phantomEvidence = new Float32Array(width);
-  const phantomConf = new Float32Array(width);
+  const baselineEvidence = new Float32Array(width);
+  const baselineConf = new Float32Array(width);
   const mlh = new Int32Array(width).fill(-1);
   const objectBest = new Float32Array(nObj * width).fill(NaN);
   const objectConf = new Float32Array(nObj * width);
@@ -61,8 +67,8 @@ export function computeConfidence(ep: Episode, knobs: Knobs): Result {
 
   for (let t = 0; t < width; t++) {
     if (t > 0) clock++;
-    const pe = knobs.phantomEnabled ? knobs.e0 + knobs.r0 * clock : -Infinity;
-    phantomEvidence[t] = knobs.phantomEnabled ? pe : NaN;
+    const pe = knobs.baselineEnabled ? knobs.e0 + knobs.r0 * clock : -Infinity;
+    baselineEvidence[t] = knobs.baselineEnabled ? pe : NaN;
 
     best.fill(-Infinity);
     let top = -1;
@@ -93,7 +99,7 @@ export function computeConfidence(ep: Episode, knobs: Knobs): Result {
     let sum = pe > -Infinity ? Math.pow(2, pe / d - m) : 0;
     for (let o = 0; o < nObj; o++) if (best[o] > -Infinity) sum += Math.pow(2, best[o] / d - m);
     const logTotal = m + Math.log2(sum);
-    phantomConf[t] = pe > -Infinity ? Math.pow(2, pe / d - logTotal) : 0;
+    baselineConf[t] = pe > -Infinity ? Math.pow(2, pe / d - logTotal) : 0;
     for (let o = 0; o < nObj; o++) {
       if (best[o] > -Infinity) {
         objectBest[o * width + t] = best[o];
@@ -184,7 +190,7 @@ export function computeConfidence(ep: Episode, knobs: Knobs): Result {
     const last = width - 1;
     let maxObj = 0;
     for (let o = 0; o < nObj; o++) maxObj = Math.max(maxObj, objectConf[o * width + last]);
-    outcome = phantomConf[last] > maxObj ? { kind: 'no-match' } : { kind: 'time-out' };
+    outcome = baselineConf[last] > maxObj ? { kind: 'no-match' } : { kind: 'time-out' };
   }
 
   return {
@@ -196,8 +202,8 @@ export function computeConfidence(ep: Episode, knobs: Knobs): Result {
     overlap,
     counter,
     discount,
-    phantomEvidence,
-    phantomConf,
+    baselineEvidence,
+    baselineConf,
     mlh,
     objectBest,
     objectConf,
@@ -217,7 +223,7 @@ export function outcomeLabel(o: Outcome): string {
     case 'symmetric':
       return `Recognized ${o.object} at step ${o.step} (symmetric, ${o.poses} poses)`;
     case 'no-match':
-      return 'No match: "none of these" wins';
+      return 'No match: the baseline wins';
     case 'time-out':
       return 'Time out: never confident enough';
   }

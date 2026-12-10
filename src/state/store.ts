@@ -20,7 +20,8 @@ export type Show = 'top' | 'object' | 'all' | 'selection';
 export type ColorBy = 'object' | 'group' | 'state';
 export type TableTab = 'objects' | 'groups' | 'hypotheses' | 'selection' | 'events';
 export type RowFilter = 'all' | 'topset' | 'sent' | 'deleted';
-export type ModalKind = 'experiments' | 'new' | 'saveAs' | 'rename' | 'export' | 'shortcuts';
+export type ModalKind =
+  'experiments' | 'new' | 'saveAs' | 'rename' | 'export' | 'shortcuts' | 'equations';
 export type SelectMode = 'replace' | 'add' | 'toggle';
 
 export const KNOB_TABS: KnobTab[] = ['episode', 'confidence', 'symmetry', 'gates'];

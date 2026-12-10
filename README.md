@@ -5,7 +5,7 @@ confidence value. It simulates thousands of hypotheses and shows every stage on 
 
 1. **Evidence** of each hypothesis.
 2. **Full confidence**: weight `2^(E / d)` divided by the total (the best weight of each object plus
-   a growing "none of these" phantom, `2^((E0 + r0·t) / d)`). It stays inside the learning module and
+   a growing baseline, `2^((E0 + r0·t) / d)`). It stays inside the learning module and
    picks the top set.
 3. **Top set and symmetry counter**: the counter rises while the top set stays the same and resets
    when it changes.
@@ -17,7 +17,7 @@ Everything runs in the browser. Nothing is uploaded or fetched.
 ## Usage
 
 - **Experiments** (top bar) load built-in edge cases: a clear winner, a close race, a symmetric object
-  that overtakes a wrong object, an unknown object, a single object with and without the phantom,
+  that overtakes a wrong object, an unknown object, a single object with and without the baseline,
   and more. Each has a note saying what to expect.
 - **Your own experiments** (Experiment ▾ in the top bar): New… starts from scratch, Save as… keeps
   a copy of whatever is open, Rename… and Delete manage them. They are stored in this browser.

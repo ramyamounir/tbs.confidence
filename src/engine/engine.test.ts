@@ -167,8 +167,8 @@ describe('discount', () => {
 });
 
 describe('computeConfidence', () => {
-  it('matches the formula by hand: weight 2^E, each object counted once, growing phantom', () => {
-    // step 1: mug hyps at 5 and 4, bowl at 3, phantom 2 + 0.8 = 2.8
+  it('matches the formula by hand: weight 2^E, each object counted once, growing baseline', () => {
+    // step 1: mug hyps at 5 and 4, bowl at 3, baseline 2 + 0.8 = 2.8
     const ep = episode(
       [
         [0, 5],
@@ -183,11 +183,11 @@ describe('computeConfidence', () => {
     expect(r.full[1]).toBeCloseTo(2 ** 5 / total, 5);
     expect(r.full[3]).toBeCloseTo(2 ** 4 / total, 5);
     expect(r.full[5]).toBeCloseTo(2 ** 3 / total, 5);
-    expect(r.phantomConf[1]).toBeCloseTo(2 ** 2.8 / total, 5);
+    expect(r.baselineConf[1]).toBeCloseTo(2 ** 2.8 / total, 5);
     expect(r.objectConf[1]).toBeCloseTo(2 ** 5 / total, 5);
     expect(r.topObject[1]).toBe(0);
     expect(r.mlh[1]).toBe(0);
-    // step 0: three objects' worth of weight 1 is wrong: two objects (1 each) + phantom 4
+    // step 0: three objects' worth of weight 1 is wrong: two objects (1 each) + baseline 4
     expect(r.full[0]).toBeCloseTo(1 / 6, 5);
   });
 
@@ -217,14 +217,14 @@ describe('computeConfidence', () => {
     const r = computeConfidence(ep, DEFAULT_KNOBS);
     expect(r.full[1]).toBeCloseTo(1, 5);
     expect(r.full[3]).toBeCloseTo(0.5, 5);
-    expect(Number.isFinite(r.phantomConf[1])).toBe(true);
+    expect(Number.isFinite(r.baselineConf[1])).toBe(true);
   });
 
   it('counts unchanged top sets, discounts the output and opens the gates', () => {
     const row = Array.from({ length: 9 }, (_, t) => 4 * t);
     const ep = episode([row, row.map((v) => v - 0.2), row.map((v) => v - 6)], [0, 0, 0], ['mug']);
     const r = computeConfidence(ep, DEFAULT_KNOBS);
-    // phantom is 2 + 0.8t: at step 1 the two best hypotheses (4 and 3.8) already hold 0.5 or more each
+    // baseline is 2 + 0.8t: at step 1 the two best hypotheses (4 and 3.8) already hold 0.5 or more each
     expect(Array.from(r.topSize)).toEqual([0, 2, 2, 2, 2, 2, 2, 2, 2]);
     expect(Array.from(r.counter)).toEqual([0, 0, 1, 2, 3, 4, 5, 6, 7]);
     expect(r.discount[4]).toBeCloseTo(0.6);
@@ -315,7 +315,7 @@ describe('computeConfidence', () => {
     ]);
   });
 
-  it('reports no match when the phantom wins and time out otherwise', () => {
+  it('reports no match when the baseline wins and time out otherwise', () => {
     const slow = episode([[0, 0.1, 0.2, 0.3, 0.4, 0.5]], [0], ['mug']);
     expect(computeConfidence(slow, DEFAULT_KNOBS).outcome).toEqual({ kind: 'no-match' });
     const tie = episode(

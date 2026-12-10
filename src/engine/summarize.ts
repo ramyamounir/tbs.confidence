@@ -92,7 +92,7 @@ export function metricExtent(
     }
   }
   for (let t = 0; t < width; t++) {
-    const p = res.phantomEvidence[t];
+    const p = res.baselineEvidence[t];
     if (p > hi) hi = p;
   }
   return lo === Infinity ? [0, 1] : [Math.min(lo, 0), hi];

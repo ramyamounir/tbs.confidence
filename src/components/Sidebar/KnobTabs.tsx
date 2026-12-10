@@ -2,6 +2,7 @@ import { discountFor } from '../../engine/discount';
 import { type Curve, type Knobs } from '../../engine/types';
 import { KNOB_TABS, useAppStore, type KnobTab } from '../../state/store';
 import { fmt } from '../../util/format';
+import { TabEquations } from '../Equations/TabEquations';
 import { PanelTabs, TabPanel, type PanelTab } from '../ui/PanelTabs';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { LIMITS } from '../../experiments/schema';
@@ -16,7 +17,7 @@ function useKnobs(): [Knobs, (patch: Partial<Knobs>) => void] {
   return [useAppStore((s) => s.experiment.knobs), useAppStore((s) => s.setKnobs)];
 }
 
-/** Is the phantom rate between the deletion slope and the fastest group? */
+/** Is the baseline rate between the deletion slope and the fastest group? */
 function RateCheck() {
   const r0 = useAppStore((s) => s.experiment.knobs.r0);
   const del = useAppStore((s) => s.experiment.episode.deletionSlope);
@@ -31,10 +32,10 @@ function RateCheck() {
       className="mt-2 rounded-md border border-border bg-row-alt px-2.5 py-1.5"
       title={
         lowOk && highOk
-          ? 'The phantom outgrows everything that deletion keeps alive by luck, and the best group outgrows the phantom.'
+          ? 'The baseline outgrows everything that deletion keeps alive by luck, and the best group outgrows the baseline.'
           : !lowOk
             ? 'r0 is not above the deletion slope: hypotheses that barely survive deletion can still become confident.'
-            : 'No group gains evidence faster than the phantom: nothing can become confident.'
+            : 'No group gains evidence faster than the baseline: nothing can become confident.'
       }
     >
       <div className="font-mono text-[11px] text-muted">
@@ -154,13 +155,11 @@ function ConfidenceTab() {
       />
       <Toggle
         className="mt-3 mb-1"
-        label={
-          <span className="text-[11px] font-semibold text-muted">Phantom ("none of these")</span>
-        }
-        checked={k.phantomEnabled}
-        onChange={(phantomEnabled) => set({ phantomEnabled })}
+        label={<span className="text-[11px] font-semibold text-muted">Baseline</span>}
+        checked={k.baselineEnabled}
+        onChange={(baselineEnabled) => set({ baselineEnabled })}
       />
-      {k.phantomEnabled ? (
+      {k.baselineEnabled ? (
         <>
           <Slider
             label="Start evidence E0"
@@ -194,7 +193,7 @@ function ConfidenceTab() {
       />
       {k.projectLateBorn && (
         <Slider
-          label="Trust ramp"
+          label="Trust ramp T"
           value={k.trustSteps}
           min={1}
           max={30}
@@ -420,7 +419,10 @@ export function KnobTabs() {
   const tab = useAppStore((s) => s.ui.knobTab);
   const setUi = useAppStore((s) => s.setUi);
   return (
-    <section className="border-b border-border px-4 py-4">
+    <section className="relative border-b border-border px-4 py-4">
+      <div className="absolute top-[13px] right-4">
+        <TabEquations tab={tab} />
+      </div>
       <PanelTabs<KnobTab>
         tabs={TABS}
         value={tab}

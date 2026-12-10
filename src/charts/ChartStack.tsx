@@ -78,7 +78,7 @@ export function ChartStack({ fill = false }: { fill?: boolean }) {
             <ValueLane
               metric="evidence"
               title="Evidence"
-              hint="Best hypothesis of each object. Dotted: the phantom, E0 + r0 per step."
+              hint="Best hypothesis of each object. Dotted: the baseline, E0 + r0 per step."
               height={tall(200)}
               g={g}
               tokens={tokens}
@@ -88,7 +88,7 @@ export function ChartStack({ fill = false }: { fill?: boolean }) {
             <ValueLane
               metric="full"
               title="Full confidence"
-              hint="Weight of a hypothesis divided by the total (best weight of each object plus the phantom). Stays inside the LM and picks the top set."
+              hint="Weight of a hypothesis divided by the total (best weight of each object plus the baseline). Stays inside the LM and picks the top set."
               height={tall(140)}
               g={g}
               tokens={tokens}
