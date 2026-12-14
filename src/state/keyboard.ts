@@ -1,3 +1,4 @@
+import { runSteps } from './run';
 import { KNOB_TABS, useAppStore, type Show } from './store';
 import { useZoom } from './zoom';
 
@@ -21,7 +22,7 @@ export function installKeyboard(): () => void {
     if (s.ui.modal !== null) return;
     // Sliders and text boxes keep their own arrow keys.
     if (isTyping(e.target)) return;
-    const steps = s.experiment.episode.steps;
+    const steps = runSteps(s.experiment);
     switch (e.key) {
       case 'ArrowLeft':
         s.setStep(s.view.step - 1);

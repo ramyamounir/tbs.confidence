@@ -5,16 +5,21 @@ import { fmt } from '../../util/format';
 import { TabEquations } from '../Equations/TabEquations';
 import { PanelTabs, TabPanel, type PanelTab } from '../ui/PanelTabs';
 import { SegmentedControl } from '../ui/SegmentedControl';
-import { LIMITS } from '../../experiments/schema';
-import { NumberField, Slider } from '../ui/Slider';
+import { EPISODE_RANGES, KNOB_RANGES, LIMITS } from '../../experiments/schema';
+import { KnobField } from '../ui/Slider';
 import { Toggle } from '../ui/Toggle';
 
 const TABS: PanelTab<KnobTab>[] = KNOB_TABS.map((id) => ({ id, label: id }));
 
 const sub = 'mt-3 mb-1 text-[11px] font-semibold text-muted';
 
-function useKnobs(): [Knobs, (patch: Partial<Knobs>) => void] {
-  return [useAppStore((s) => s.experiment.knobs), useAppStore((s) => s.setKnobs)];
+/** The knobs, how to change them, and their values in the experiment as it was loaded. */
+function useKnobs(): [Knobs, (patch: Partial<Knobs>) => void, Knobs] {
+  return [
+    useAppStore((s) => s.experiment.knobs),
+    useAppStore((s) => s.setKnobs),
+    useAppStore((s) => s.base.knobs),
+  ];
 }
 
 /** Is the baseline rate between the deletion slope and the fastest group? */
@@ -49,67 +54,58 @@ function RateCheck() {
   );
 }
 
-function EpisodeTab() {
+/** How hypotheses are deleted and added while the episode runs. */
+function SamplingTab() {
   const ep = useAppStore((s) => s.experiment.episode);
-  const seed = useAppStore((s) => s.experiment.seed);
+  const def = useAppStore((s) => s.base.episode);
   const setEpisode = useAppStore((s) => s.setEpisode);
-  const setSeed = useAppStore((s) => s.setSeed);
   const hasBurst = useAppStore((s) =>
     s.experiment.groups.some((g) => g.enabled !== false && g.born.kind === 'burst'),
   );
+  const R = EPISODE_RANGES;
   return (
     <>
-      <Slider
-        label="Steps"
-        value={ep.steps}
-        min={LIMITS.steps[0]}
-        max={100}
-        onChange={(steps) => setEpisode({ steps })}
-      />
-      <NumberField
-        className="mt-1"
-        label="Seed"
-        value={seed}
-        min={0}
-        max={999999}
-        onChange={setSeed}
-      />
       <Toggle
-        className="mt-3"
+        className="mb-1"
         label={<span className="text-[12px]">Delete slow hypotheses</span>}
         checked={ep.deletionEnabled}
         onChange={(deletionEnabled) => setEpisode({ deletionEnabled })}
       />
-      <Slider
+      <KnobField
+        mono
         label="deletion_trigger_slope"
         value={ep.deletionSlope}
-        min={-0.5}
-        max={1.5}
-        step={0.05}
+        defaultValue={def.deletionSlope}
+        min={R.deletionSlope[0]}
+        max={R.deletionSlope[1]}
         disabled={!ep.deletionEnabled}
         onChange={(deletionSlope) => setEpisode({ deletionSlope })}
       />
-      <Slider
+      <KnobField
+        integer
         label="Slope window"
         value={ep.slopeWindow}
-        min={1}
-        max={30}
+        defaultValue={def.slopeWindow}
+        min={R.slopeWindow[0]}
+        max={R.slopeWindow[1]}
         unit="steps"
         disabled={!ep.deletionEnabled && !hasBurst}
         onChange={(slopeWindow) => setEpisode({ slopeWindow })}
         title="Steps the evidence slope is averaged over. Monty: 10 (EvidenceSlopeTracker window_size, hardcoded)"
       />
-      <Slider
+      <KnobField
+        integer
         label="Minimum age"
         value={ep.minAge}
-        min={1}
-        max={30}
+        defaultValue={def.minAge}
+        min={R.minAge[0]}
+        max={R.minAge[1]}
         unit="steps"
         disabled={!ep.deletionEnabled && !hasBurst}
         onChange={(minAge) => setEpisode({ minAge })}
         title="A hypothesis younger than this is never deleted. Monty: 5 (EvidenceSlopeTracker min_age, hardcoded)"
       />
-      <div className="mt-3 flex items-baseline justify-between text-[12px]">
+      <div className="mt-3 mb-1 flex items-baseline justify-between text-[12px]">
         <span className="text-text">Sampling bursts</span>
         <span className="font-mono text-[11px] text-faint">
           {!hasBurst && 'no group is born in bursts'}
@@ -117,20 +113,24 @@ function EpisodeTab() {
       </div>
       {hasBurst && (
         <>
-          <Slider
+          <KnobField
+            mono
             label="burst_trigger_slope"
             value={ep.burstSlope}
-            min={0}
-            max={2}
-            step={0.05}
+            defaultValue={def.burstSlope}
+            min={R.burstSlope[0]}
+            max={R.burstSlope[1]}
             onChange={(burstSlope) => setEpisode({ burstSlope })}
             title="A burst starts when the best slope falls below this"
           />
-          <Slider
+          <KnobField
+            mono
+            integer
             label="sampling_burst_duration"
             value={ep.burstDuration}
-            min={1}
-            max={10}
+            defaultValue={def.burstDuration}
+            min={R.burstDuration[0]}
+            max={R.burstDuration[1]}
             unit="steps"
             onChange={(burstDuration) => setEpisode({ burstDuration })}
           />
@@ -140,19 +140,75 @@ function EpisodeTab() {
   );
 }
 
+/** One confidence knob as a number box, limited to what the engine accepts. */
+function Knob({
+  id,
+  label,
+  integer,
+  mono,
+  unit,
+  title,
+}: {
+  id: keyof typeof KNOB_RANGES;
+  label: string;
+  integer?: boolean;
+  mono?: boolean;
+  unit?: string;
+  title?: string;
+}) {
+  const [k, set, def] = useKnobs();
+  return (
+    <KnobField
+      label={label}
+      value={k[id]}
+      defaultValue={def[id]}
+      min={KNOB_RANGES[id][0]}
+      max={KNOB_RANGES[id][1]}
+      integer={integer}
+      mono={mono}
+      unit={unit}
+      title={title}
+      onChange={(v) => set({ [id]: v })}
+    />
+  );
+}
+
 function ConfidenceTab() {
   const [k, set] = useKnobs();
   return (
     <>
-      <Slider
-        label="Temperature d"
-        value={k.d}
-        min={0.25}
-        max={8}
-        step={0.25}
-        onChange={(d) => set({ d })}
-        title="A hypothesis d evidence behind the best has half its weight"
+      <SegmentedControl
+        ariaLabel="Temperature"
+        value={k.tempMode}
+        onChange={(tempMode) => set({ tempMode })}
+        options={[
+          {
+            value: 'absolute',
+            label: 'Absolute',
+            title: 'Weights depend on how much evidence a hypothesis is behind the best',
+          },
+          {
+            value: 'relative',
+            label: 'Relative to best',
+            title:
+              'Weights depend on the fraction a hypothesis is below the best: the same at any step or evidence scale',
+          },
+        ]}
+        dense
       />
+      {k.tempMode === 'relative' ? (
+        <Knob
+          id="dRel"
+          label="Temperature d"
+          title="A hypothesis a fraction d below the best evidence has half its weight"
+        />
+      ) : (
+        <Knob
+          id="d"
+          label="Temperature d"
+          title="A hypothesis d evidence behind the best has half its weight"
+        />
+      )}
       <Toggle
         className="mt-3 mb-1"
         label={<span className="text-[11px] font-semibold text-muted">Baseline</span>}
@@ -161,22 +217,8 @@ function ConfidenceTab() {
       />
       {k.baselineEnabled ? (
         <>
-          <Slider
-            label="Start evidence E0"
-            value={k.e0}
-            min={-5}
-            max={20}
-            step={0.5}
-            onChange={(e0) => set({ e0 })}
-          />
-          <Slider
-            label="Growth per step r0"
-            value={k.r0}
-            min={0}
-            max={2}
-            step={0.05}
-            onChange={(r0) => set({ r0 })}
-          />
+          <Knob id="e0" label="Start evidence E0" />
+          <Knob id="r0" label="Growth per step r0" />
           <RateCheck />
         </>
       ) : (
@@ -192,13 +234,11 @@ function ConfidenceTab() {
         onChange={(projectLateBorn) => set({ projectLateBorn })}
       />
       {k.projectLateBorn && (
-        <Slider
+        <Knob
+          id="trustSteps"
+          integer
           label="Trust ramp T"
-          value={k.trustSteps}
-          min={1}
-          max={30}
           unit="steps"
-          onChange={(trustSteps) => set({ trustSteps })}
           title="Steps a late-born hypothesis must live before its projected evidence counts in full"
         />
       )}
@@ -206,16 +246,14 @@ function ConfidenceTab() {
   );
 }
 
-function SymmetryTab() {
+function PersistenceTab() {
   const [k, set] = useKnobs();
   return (
     <>
-      <Slider
+      <Knob
+        id="settleSteps"
+        integer
         label="Settle steps N"
-        value={k.settleSteps}
-        min={1}
-        max={20}
-        onChange={(settleSteps) => set({ settleSteps })}
         title="Monty: required_symmetry_evidence"
       />
       <h4 className={sub}>Top set rule</h4>
@@ -224,49 +262,39 @@ function SymmetryTab() {
         value={k.topRule}
         onChange={(topRule) => set({ topRule })}
         options={[
-          { value: 'tau', label: 'Confidence ≥ τ_top' },
-          { value: 'xpercent', label: 'Within x% of max', title: "Monty's current rule" },
+          { value: 'tau', label: 'Conf ≥ τ_top', title: 'Full confidence at or above τ_top' },
+          {
+            value: 'xconf',
+            label: 'x% conf',
+            title: 'Within x% of the best full confidence of the top object',
+          },
+          {
+            value: 'xpercent',
+            label: 'x% evidence',
+            title: "Within x% of the highest evidence: Monty's current rule",
+          },
         ]}
       />
       {k.topRule === 'tau' ? (
-        <Slider
-          label="τ_top (full confidence)"
-          value={k.tauTop}
-          min={0.05}
-          max={0.95}
-          step={0.01}
-          onChange={(tauTop) => set({ tauTop })}
-        />
+        <Knob id="tauTop" label="τ_top (full confidence)" />
       ) : (
         <>
-          <Slider
-            label="x_percent_threshold"
-            value={k.xPercent}
-            min={0}
-            max={50}
-            step={1}
+          <Knob
+            id="xPercent"
+            mono={k.topRule === 'xpercent'}
+            label={k.topRule === 'xconf' ? 'x (of the best confidence)' : 'x_percent_threshold'}
             unit="%"
-            onChange={(xPercent) => set({ xPercent })}
           />
-          <Slider
-            label="object_evidence_threshold"
-            value={k.objectEvidenceThreshold}
-            min={0}
-            max={40}
-            step={0.5}
-            onChange={(objectEvidenceThreshold) => set({ objectEvidenceThreshold })}
-          />
+          {k.topRule === 'xpercent' && (
+            <Knob id="objectEvidenceThreshold" mono label="object_evidence_threshold" />
+          )}
         </>
       )}
-      <h4 className={sub}>Counter</h4>
-      <Slider
-        label="Ticks when overlap >"
-        value={k.overlapThreshold}
-        min={0}
-        max={0.99}
-        step={0.01}
-        onChange={(overlapThreshold) => set({ overlapThreshold })}
-        title="Share of the current top set that was also in the previous one. Monty hardcodes 0.90. An empty top set resets the counter."
+      <h4 className={sub}>Persistence counter</h4>
+      <Knob
+        id="overlapThreshold"
+        label="Ticks when IoU >"
+        title="Intersection over union of the top set and the previous one: hypotheses in both, divided by hypotheses in either. Falls when members leave as well as when new ones enter. An empty top set resets the counter."
       />
       <DiscountSettings />
     </>
@@ -322,14 +350,14 @@ function CurvePreview({ k }: { k: Knobs }) {
   );
 }
 
-/** Discount of the output confidence by the symmetry counter; part of the Symmetry tab. */
+/** Discount of the output confidence by the persistence counter; part of the Persistence tab. */
 function DiscountSettings() {
   const [k, set] = useKnobs();
   return (
     <>
       <Toggle
         className="mt-4"
-        label={<span className="text-[12px]">Discount output by the symmetry counter</span>}
+        label={<span className="text-[12px]">Discount output by the persistence counter</span>}
         checked={k.discountEnabled}
         onChange={(discountEnabled) => set({ discountEnabled })}
       />
@@ -343,35 +371,16 @@ function DiscountSettings() {
             options={CURVES}
             dense
           />
-          <Slider
-            label="Floor (at counter 0)"
-            value={k.floor}
-            min={0}
-            max={0.9}
-            step={0.01}
-            onChange={(floor) => set({ floor })}
-          />
+          <Knob id="floor" label="Floor (at counter 0)" />
           {k.curve === 'exponential' && (
-            <Slider
+            <Knob
+              id="gamma"
               label="Shape γ"
-              value={k.gamma}
-              min={0.3}
-              max={0.99}
-              step={0.01}
-              onChange={(gamma) => set({ gamma })}
               title={`Floor ${fmt(Math.pow(k.gamma, k.settleSteps))} gives exactly γ^(N − counter)`}
             />
           )}
           {k.curve === 'power' && (
-            <Slider
-              label="Shape p"
-              value={k.power}
-              min={0.25}
-              max={4}
-              step={0.05}
-              onChange={(power) => set({ power })}
-              title="p < 1 rises early, p > 1 rises late"
-            />
+            <Knob id="power" label="Shape p" title="p < 1 rises early, p > 1 rises late" />
           )}
           <CurvePreview k={k} />
           <div className="mt-3 mb-1 text-[12px] text-text">On counter reset</div>
@@ -391,30 +400,38 @@ function DiscountSettings() {
 }
 
 function GatesTab() {
-  const [k, set] = useKnobs();
+  const steps = useAppStore((s) => s.experiment.episode.steps);
+  const defSteps = useAppStore((s) => s.base.episode.steps);
+  const setEpisode = useAppStore((s) => s.setEpisode);
   return (
     <>
-      <Slider
-        label="τ_send (message to other LMs)"
-        value={k.tauSend}
-        min={0.05}
-        max={1}
-        step={0.01}
-        onChange={(tauSend) => set({ tauSend })}
+      <h4 className={sub.replace('mt-3', 'mt-0')}>Output gating</h4>
+      <Knob id="tauSend" label="τ_send" />
+      <h4 className={sub}>Recognition strategy</h4>
+      <Knob id="tauDone" label="τ_done" />
+      <Knob
+        id="minSteps"
+        integer
+        mono
+        label="min_eval_steps"
+        title="The episode ends at the first step where the output confidence is at τ_done and more steps than this have been taken. Raise it to make the episode run longer."
       />
-      <Slider
-        label="τ_done (recognition strategy)"
-        value={k.tauDone}
-        min={0.05}
-        max={1}
-        step={0.01}
-        onChange={(tauDone) => set({ tauDone })}
+      <KnobField
+        integer
+        mono
+        label="max_total_steps"
+        value={steps}
+        defaultValue={defSteps}
+        min={LIMITS.steps[0]}
+        max={LIMITS.steps[1]}
+        onChange={(v) => setEpisode({ steps: v })}
+        title="Time out: the episode ends here when the done gate has not opened. One step past min_eval_steps is always run."
       />
     </>
   );
 }
 
-/** Episode and confidence configuration, organized like the style tabs of the model viewer. */
+/** Confidence and sampling configuration, organized like the style tabs of the model viewer. */
 export function KnobTabs() {
   const tab = useAppStore((s) => s.ui.knobTab);
   const setUi = useAppStore((s) => s.setUi);
@@ -431,10 +448,10 @@ export function KnobTabs() {
         idPrefix="knobs"
       />
       <TabPanel idPrefix="knobs" id={tab} className="mt-3">
-        {tab === 'episode' && <EpisodeTab />}
         {tab === 'confidence' && <ConfidenceTab />}
-        {tab === 'symmetry' && <SymmetryTab />}
+        {tab === 'persistence' && <PersistenceTab />}
         {tab === 'gates' && <GatesTab />}
+        {tab === 'sampling' && <SamplingTab />}
       </TabPanel>
     </section>
   );

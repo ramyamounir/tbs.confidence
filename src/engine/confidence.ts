@@ -27,16 +27,19 @@ export function projected(
  *   weight = 2^(E / d); total = best weight of each object + baseline weight 2^((E0 + r0 * clock) / d)
  *   (without the baseline the total is the best weights alone)
  *   full confidence = weight / total
- *   top set = hypotheses of the top object with full confidence >= tauTop (or Monty's x-percent rule)
- *   counter += 1 if overlap(previous top set, top set) > 0.9, else reset
+ *   (with the relative temperature, d is multiplied by the best evidence of the step, at least 1)
+ *   top set = hypotheses of the top object with full confidence >= tauTop (or within x percent of
+ *   the best full confidence, or of the highest evidence as Monty does)
+ *   counter += 1 if overlap(previous top set, top set) > 0.9, else reset; the overlap is their
+ *   intersection over their union
  *   output confidence = full confidence * discount(counter)
  *   sent if output >= tauSend; done when the best output of the top object >= tauDone
+ *   and the step is past minSteps
  * Everything is done on exponents (log2 space), so large evidence cannot overflow.
  */
 export function computeConfidence(ep: Episode, knobs: Knobs): Result {
   const { width, count } = ep;
   const nObj = ep.objects.length;
-  const d = Math.max(1e-6, knobs.d);
   const full = new Float32Array(count * width);
   const inTop = new Uint8Array(count * width);
   const sent = new Uint8Array(count * width);
@@ -45,6 +48,7 @@ export function computeConfidence(ep: Episode, knobs: Knobs): Result {
   const overlap = new Float32Array(width).fill(NaN);
   const counter = new Int32Array(width);
   const discount = new Float32Array(width);
+  const temp = new Float32Array(width);
   const baselineEvidence = new Float32Array(width);
   const baselineConf = new Float32Array(width);
   const mlh = new Int32Array(width).fill(-1);
@@ -93,6 +97,12 @@ export function computeConfidence(ep: Episode, knobs: Knobs): Result {
     mlh[t] = mlhId;
     topObject[t] = top;
 
+    // Relative temperature scales with the best evidence of the step, floored at 1.
+    const d =
+      knobs.tempMode === 'relative'
+        ? Math.max(1e-6, knobs.dRel) * Math.max(1, topE)
+        : Math.max(1e-6, knobs.d);
+    temp[t] = d;
     // log2(total), shifted by the largest exponent.
     let m = pe / d;
     for (let o = 0; o < nObj; o++) if (best[o] / d > m) m = best[o] / d;
@@ -111,20 +121,22 @@ export function computeConfidence(ep: Episode, knobs: Knobs): Result {
     const useX = knobs.topRule === 'xpercent';
     const xCut = topE - (Math.abs(topE) * knobs.xPercent) / 100;
     const xOk = topE > knobs.objectEvidenceThreshold;
+    const useC = knobs.topRule === 'xconf';
+    const cCut = Math.pow(2, topE / d - logTotal) * (1 - knobs.xPercent / 100);
     for (let h = 0; h < count; h++) {
       const v = eff[h];
       if (v !== v) continue;
       const f = Math.pow(2, v / d - logTotal);
       full[h * width + t] = f;
       if (ep.objectOf[h] !== top) continue;
-      if (useX ? xOk && v >= xCut : f >= knobs.tauTop) {
+      if (useX ? xOk && v >= xCut : f >= (useC ? cCut : knobs.tauTop)) {
         cur.push(h);
         inTop[h * width + t] = 1;
       }
     }
     topSize[t] = cur.length;
 
-    // Symmetry counter.
+    // Persistence counter.
     let c = prevCounter;
     if (t > 0) {
       if (cur.length === 0 || prevTop.length === 0) {
@@ -141,7 +153,7 @@ export function computeConfidence(ep: Episode, knobs: Knobs): Result {
           } else if (prevTop[i] < cur[j]) i++;
           else j++;
         }
-        const ov = shared / cur.length;
+        const ov = shared / (prevTop.length + cur.length - shared);
         overlap[t] = ov;
         c = ov > knobs.overlapThreshold ? prevCounter + 1 : 0;
       }
@@ -172,7 +184,7 @@ export function computeConfidence(ep: Episode, knobs: Knobs): Result {
     sentCount[t] = nSent;
     bestOutput[t] = bo;
     if (firstSendStep < 0 && nSent > 0) firstSendStep = t;
-    if (doneStep < 0 && t > 0 && bestTopOut >= knobs.tauDone) {
+    if (doneStep < 0 && t > knobs.minSteps && bestTopOut >= knobs.tauDone) {
       doneStep = t;
       doneObject = top;
       donePoses = Math.max(1, cur.length);
@@ -202,6 +214,7 @@ export function computeConfidence(ep: Episode, knobs: Knobs): Result {
     overlap,
     counter,
     discount,
+    temp,
     baselineEvidence,
     baselineConf,
     mlh,

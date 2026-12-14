@@ -6,11 +6,14 @@ confidence value. It simulates thousands of hypotheses and shows every stage on 
 1. **Evidence** of each hypothesis.
 2. **Full confidence**: weight `2^(E / d)` divided by the total (the best weight of each object plus
    a growing baseline, `2^((E0 + r0·t) / d)`). It stays inside the learning module and
-   picks the top set.
-3. **Top set and symmetry counter**: the counter rises while the top set stays the same and resets
-   when it changes.
+   picks the top set. The temperature is absolute (`d` as it is) or relative to the best evidence
+   of the step (`d · max(1, E_max)`), which makes a weight depend on the fraction a hypothesis is
+   below the best, not on the step or the scale of the evidence.
+3. **Top set and persistence counter**: the counter rises while the top set stays the same and
+   resets when it changes. Two top sets are compared by intersection over union, so members that
+   leave count as much as members that enter.
 4. **Output confidence**: full confidence × a discount that depends on the counter. This is the only
-   value other learning modules and the recognition strategy read, through the send and done gates.
+   value other learning modules and the recognition strategy read, through the send and done gates. The done gate can be held until `min_eval_steps` have passed.
 
 Everything runs in the browser. Nothing is uploaded or fetched.
 
@@ -28,9 +31,15 @@ Everything runs in the browser. Nothing is uploaded or fetched.
   evidence rate (mean and spread), step noise, start evidence, when the group is born, and an optional
   rate change. Use the checkbox to leave a group out of the episode and the pencil to edit it.
   An experiment stores these rules and a seed, never the generated data.
-- **Configuration tabs** (sidebar): Episode, Confidence, Symmetry (with the discount settings), Gates. The slope window
-  and minimum age of deletion start at Monty's hardcoded values (10 and 5) and can be changed. The
-  sampling burst settings appear when a group is born "Each burst".
+- **Seed** (under the experiment name) draws the groups again when changed.
+- **Configuration tabs** (sidebar): Confidence, Persistence (with the discount settings), Gates,
+  Sampling. Every knob is a box that takes any number the engine accepts; one that differs from the
+  loaded experiment is marked and has a reset arrow. Sampling holds deletion and the sampling
+  bursts: the slope window and minimum age of deletion start at Monty's hardcoded values (10 and 5),
+  and the burst settings appear when a group is born "Each burst".
+- **Episode length**: the episode ends at the step the done gate opens, as a Monty episode does.
+  Raise `min_eval_steps` (Gates tab) to make it run longer. When the gate never opens it stops at
+  `max_total_steps`, or one step past `min_eval_steps` if that is later.
 - **Show / Color** control what is drawn: the best hypothesis per object, one object, all, or the
   selection, as lines; colored by object, group, or state.
   Color never identifies one hypothesis: amber is selected, blue is hovered.

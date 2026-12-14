@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { SimEvent } from '../engine/types';
 import { EVENT_STYLE } from './eventStyle';
 import { useEvents } from '../state/derived';
+import { runSteps } from '../state/run';
 import { useAppStore } from '../state/store';
 import { isZoomed, useZoom } from '../state/zoom';
 import { stepAt, type Geometry } from './geometry';
@@ -35,7 +36,7 @@ export function Timeline({ g }: { g: Geometry }) {
     if (!playing) return;
     const id = setInterval(() => {
       const s = useAppStore.getState();
-      if (s.view.step >= s.experiment.episode.steps) s.setUi({ playing: false });
+      if (s.view.step >= runSteps(s.experiment)) s.setUi({ playing: false });
       else s.setStep(s.view.step + 1);
     }, 450);
     return () => clearInterval(id);

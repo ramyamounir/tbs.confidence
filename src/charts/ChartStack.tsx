@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEpisode } from '../state/derived';
 import { useAppStore } from '../state/store';
 import { useZoom } from '../state/zoom';
 import { geometry } from './geometry';
@@ -51,7 +52,7 @@ function useSpareHeight(ref: { current: HTMLDivElement | null }, on: boolean): n
 
 /**
  * The pipeline top to bottom, one box per figure on a shared step axis: evidence -> full
- * confidence -> top set size -> symmetry counter -> output confidence. Hover, selection and the
+ * confidence -> top set size -> persistence counter -> output confidence. Hover, selection and the
  * cursor step are shared, and so is the zoomed step range.
  */
 export function ChartStack({ fill = false }: { fill?: boolean }) {
@@ -60,7 +61,7 @@ export function ChartStack({ fill = false }: { fill?: boolean }) {
   // The three line charts share the spare height in proportion to their normal heights.
   const tall = (base: number) => base + Math.floor((extra * base) / (200 + 140 + 140));
   const tokens = useTokens();
-  const steps = useAppStore((s) => s.experiment.episode.steps);
+  const steps = useEpisode().steps;
   const k = useAppStore((s) => s.experiment.knobs);
   // Each box has a 1 px border on both sides.
   const inner = Math.max(0, width - 2);

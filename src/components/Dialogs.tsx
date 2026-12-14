@@ -39,8 +39,8 @@ function ExperimentRow({
             {p.name}
           </span>
           <span className="font-mono text-[10px] text-faint">
-            {objects} objects · {p.groups.length} groups · {fmtInt(total)} hyp. · {p.episode.steps}{' '}
-            steps · seed {p.seed}
+            {objects} objects · {p.groups.length} groups · {fmtInt(total)} hyp. · up to{' '}
+            {p.episode.steps} steps · seed {p.seed}
           </span>
         </div>
         {p.description && (

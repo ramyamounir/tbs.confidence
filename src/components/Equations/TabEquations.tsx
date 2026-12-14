@@ -8,7 +8,7 @@ import {
   GatesEq,
   OutputEq,
   ProjectionEq,
-  SymmetryEvidenceEq,
+  PersistenceEq,
   TopSetEq,
   WeightEq,
 } from './formulas';
@@ -53,16 +53,16 @@ function content(tab: KnobTab, k: Knobs): { title: string; body: ReactNode } | n
         </>
       ),
     };
-  if (tab === 'symmetry')
+  if (tab === 'persistence')
     return {
-      title: 'Symmetry discount',
+      title: 'Persistence discount',
       body: (
         <>
           <Block label="1 · Top set" hint="from the full confidence c">
             <TopSetEq k={k} />
           </Block>
-          <Block label="2 · Symmetry evidence" hint="steps the top set has been stable">
-            <SymmetryEvidenceEq k={k} />
+          <Block label="2 · Persistence counter" hint="steps the top set has been stable">
+            <PersistenceEq k={k} />
           </Block>
           <Block label="3 · Discount" hint={k.discountEnabled ? `${k.curve} curve` : 'off'}>
             <DiscountEq k={k} />
@@ -82,7 +82,7 @@ function content(tab: KnobTab, k: Knobs): { title: string; body: ReactNode } | n
             <OutputEq />
           </Block>
           <Block label="2 · Gates">
-            <GatesEq />
+            <GatesEq k={k} />
           </Block>
         </>
       ),
@@ -93,7 +93,7 @@ function content(tab: KnobTab, k: Knobs): { title: string; body: ReactNode } | n
 /**
  * "?" at the end of the knob tab row. Hovering previews the equations of the tab; a click keeps
  * them open until Esc, the close button or a second click. The window sits beside the sidebar,
- * so the sliders stay usable while it is open.
+ * so the knobs stay usable while it is open.
  */
 export function TabEquations({ tab }: { tab: KnobTab }) {
   const k = useAppStore((s) => s.experiment.knobs);

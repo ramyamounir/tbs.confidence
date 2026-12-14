@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EPISODE, DEFAULT_KNOBS } from '../experiments/defaults';
+
+/** The knobs these tests do their arithmetic with, whatever the defaults are. */
+const BASE: Knobs = {
+  ...DEFAULT_KNOBS,
+  tempMode: 'absolute',
+  d: 1,
+  r0: 0.8,
+  tauTop: 0.5,
+  overlapThreshold: 0.9,
+};
 import { computeConfidence } from './confidence';
 import { curveShape, discountFor } from './discount';
 import { buildEvents } from './events';
@@ -144,7 +154,7 @@ describe('generate', () => {
 });
 
 describe('discount', () => {
-  const k = DEFAULT_KNOBS;
+  const k = BASE;
   it('linear is counter / N, capped at 1', () => {
     expect(discountFor(k, 0)).toBe(0);
     expect(discountFor(k, 3)).toBeCloseTo(0.6);
@@ -178,7 +188,7 @@ describe('computeConfidence', () => {
       [0, 0, 1],
       ['mug', 'bowl'],
     );
-    const r = computeConfidence(ep, DEFAULT_KNOBS);
+    const r = computeConfidence(ep, BASE);
     const total = 2 ** 5 + 2 ** 3 + 2 ** 2.8;
     expect(r.full[1]).toBeCloseTo(2 ** 5 / total, 5);
     expect(r.full[3]).toBeCloseTo(2 ** 4 / total, 5);
@@ -200,7 +210,7 @@ describe('computeConfidence', () => {
       [0, 1],
       ['mug', 'bowl'],
     );
-    const r = computeConfidence(ep, { ...DEFAULT_KNOBS, d: 2 });
+    const r = computeConfidence(ep, { ...BASE, d: 2 });
     const total = 2 ** 3 + 2 ** 1 + 2 ** 1.4;
     expect(r.full[1]).toBeCloseTo(2 ** 3 / total, 5);
   });
@@ -214,7 +224,7 @@ describe('computeConfidence', () => {
       [0, 0],
       ['mug'],
     );
-    const r = computeConfidence(ep, DEFAULT_KNOBS);
+    const r = computeConfidence(ep, BASE);
     expect(r.full[1]).toBeCloseTo(1, 5);
     expect(r.full[3]).toBeCloseTo(0.5, 5);
     expect(Number.isFinite(r.baselineConf[1])).toBe(true);
@@ -223,7 +233,7 @@ describe('computeConfidence', () => {
   it('counts unchanged top sets, discounts the output and opens the gates', () => {
     const row = Array.from({ length: 9 }, (_, t) => 4 * t);
     const ep = episode([row, row.map((v) => v - 0.2), row.map((v) => v - 6)], [0, 0, 0], ['mug']);
-    const r = computeConfidence(ep, DEFAULT_KNOBS);
+    const r = computeConfidence(ep, BASE);
     // baseline is 2 + 0.8t: at step 1 the two best hypotheses (4 and 3.8) already hold 0.5 or more each
     expect(Array.from(r.topSize)).toEqual([0, 2, 2, 2, 2, 2, 2, 2, 2]);
     expect(Array.from(r.counter)).toEqual([0, 0, 1, 2, 3, 4, 5, 6, 7]);
@@ -246,7 +256,7 @@ describe('computeConfidence', () => {
         rows.map(() => 0),
         ['mug'],
       ),
-      DEFAULT_KNOBS,
+      BASE,
     );
     expect(Array.from(r.counter)).toEqual([0, 0, 1, 2]);
     rows[9] = [0, 0, 40, 60]; // two join: overlap 9 / 11 = 0.82, resets
@@ -256,7 +266,7 @@ describe('computeConfidence', () => {
         rows.map(() => 0),
         ['mug'],
       ),
-      DEFAULT_KNOBS,
+      BASE,
     );
     expect(Array.from(r2.counter)).toEqual([0, 0, 0, 1]);
     expect(r2.overlap[2]).toBeCloseTo(9 / 11);
@@ -267,9 +277,89 @@ describe('computeConfidence', () => {
     const mug = [0, 0, 0, 0, 40, 60, 80];
     const bowl = [0, 10, 20, 30, 40, 41, 42];
     const ep = episode([mug, bowl], [0, 1], ['mug', 'bowl']);
-    const reset = computeConfidence(ep, DEFAULT_KNOBS);
+    const reset = computeConfidence(ep, BASE);
     expect(Array.from(reset.topSize)).toEqual([0, 1, 1, 1, 0, 1, 1]);
     expect(Array.from(reset.counter)).toEqual([0, 0, 1, 2, 0, 0, 1]);
+  });
+
+  it('counts members that leave: the overlap is intersection over union', () => {
+    // three equal hypotheses, then one falls far behind: 2 shared of 3 in either set
+    const rows = [
+      [0, 20, 40, 60],
+      [0, 20, 40, 60],
+      [0, 20, 20, 20],
+    ];
+    const r = computeConfidence(episode(rows, [0, 0, 0], ['mug']), BASE);
+    expect(Array.from(r.topSize)).toEqual([0, 3, 2, 2]);
+    expect(r.overlap[2]).toBeCloseTo(2 / 3);
+    expect(Array.from(r.counter)).toEqual([0, 0, 0, 1]);
+  });
+
+  it('relative temperature: the same fraction below the best gives the same confidence', () => {
+    // the second hypothesis is 3% below the best at evidence 10 and at evidence 100
+    const ep = episode(
+      [
+        [0, 10, 100],
+        [0, 9.7, 97],
+      ],
+      [0, 0],
+      ['mug'],
+    );
+    const k = {
+      ...BASE,
+      tempMode: 'relative' as const,
+      dRel: 0.03,
+      baselineEnabled: false,
+    };
+    const r = computeConfidence(ep, k);
+    expect(r.temp[1]).toBeCloseTo(0.3);
+    expect(r.temp[2]).toBeCloseTo(3);
+    expect(r.full[1 * ep.width + 1]).toBeCloseTo(0.5, 4);
+    expect(r.full[1 * ep.width + 2]).toBeCloseTo(0.5, 4);
+    // the divisor never goes below d itself (best evidence floored at 1)
+    expect(r.temp[0]).toBeCloseTo(0.03);
+    // absolute: the gap grows from 0.3 to 3, so the second one falls away
+    const abs = computeConfidence(ep, { ...k, tempMode: 'absolute' });
+    expect(abs.temp[2]).toBe(1);
+    expect(abs.full[1 * ep.width + 2]).toBeCloseTo(0.125, 4);
+  });
+
+  it('relative temperature divides the baseline by the same number', () => {
+    const ep = episode([[0, 10]], [0], ['mug']);
+    const r = computeConfidence(ep, {
+      ...BASE,
+      tempMode: 'relative',
+      dRel: 0.1,
+      e0: 9,
+      r0: 0,
+    });
+    // weights 2^(10 / 1) and 2^(9 / 1)
+    expect(r.full[1]).toBeCloseTo(2 / 3, 5);
+    expect(r.baselineConf[1]).toBeCloseTo(1 / 3, 5);
+  });
+
+  it('x% conf keeps hypotheses within x percent of the best full confidence', () => {
+    const ep = episode(
+      [
+        [0, 20],
+        [0, 19.5],
+        [0, 18],
+      ],
+      [0, 0, 0],
+      ['mug'],
+    );
+    // full confidence relative to the best: 1, 2^-0.5 = 0.71, 2^-2 = 0.25
+    const k = { ...BASE, topRule: 'xconf' as const };
+    expect(computeConfidence(ep, { ...k, xPercent: 0 }).topSize[1]).toBe(1);
+    expect(computeConfidence(ep, { ...k, xPercent: 30 }).topSize[1]).toBe(2);
+    expect(computeConfidence(ep, { ...k, xPercent: 80 }).topSize[1]).toBe(3);
+  });
+
+  it('min_eval_steps holds the done gate until the step is past it', () => {
+    const ep = episode([[0, 20, 40, 60, 80, 100, 120, 140, 160, 180]], [0], ['mug']);
+    expect(computeConfidence(ep, BASE).doneStep).toBe(6);
+    expect(computeConfidence(ep, { ...BASE, minSteps: 6 }).doneStep).toBe(7);
+    expect(computeConfidence(ep, { ...BASE, minSteps: 20 }).outcome.kind).toBe('time-out');
   });
 
   it("supports Monty's x-percent top set rule", () => {
@@ -282,10 +372,10 @@ describe('computeConfidence', () => {
       [0, 0, 0],
       ['mug'],
     );
-    const r = computeConfidence(ep, { ...DEFAULT_KNOBS, topRule: 'xpercent', xPercent: 10 });
+    const r = computeConfidence(ep, { ...BASE, topRule: 'xpercent', xPercent: 10 });
     expect(r.topSize[1]).toBe(2); // within 10% of 20
     const low = computeConfidence(ep, {
-      ...DEFAULT_KNOBS,
+      ...BASE,
       topRule: 'xpercent',
       objectEvidenceThreshold: 25,
     });
@@ -296,8 +386,8 @@ describe('computeConfidence', () => {
     const mug = [0, 10, 20, 30, 40, 40, 40, 40];
     const bowl = [0, 0, 0, 0, 0, 60, 80, 100];
     const ep = episode([mug, bowl], [0, 1], ['mug', 'bowl']);
-    const snap = computeConfidence(ep, DEFAULT_KNOBS);
-    const ramp = computeConfidence(ep, { ...DEFAULT_KNOBS, onReset: 'ramp' });
+    const snap = computeConfidence(ep, BASE);
+    const ramp = computeConfidence(ep, { ...BASE, onReset: 'ramp' });
     expect(Array.from(snap.counter)).toEqual([0, 0, 1, 2, 3, 0, 1, 2]);
     expect(snap.discount[5]).toBe(0);
     expect(ramp.discount[5]).toBeCloseTo(0.4);
@@ -307,7 +397,7 @@ describe('computeConfidence', () => {
 
   it('sends exactly when output reaches the send gate', () => {
     const ep = episode([[0, 0, 0, 0]], [0], ['mug']);
-    const base = { ...DEFAULT_KNOBS, discountEnabled: false, e0: 0, r0: 0 };
+    const base = { ...BASE, discountEnabled: false, e0: 0, r0: 0 };
     // full is 0.5 at every step
     expect(Array.from(computeConfidence(ep, base).sent)).toEqual([1, 1, 1, 1]);
     expect(Array.from(computeConfidence(ep, { ...base, tauSend: 0.52 }).sent)).toEqual([
@@ -317,7 +407,7 @@ describe('computeConfidence', () => {
 
   it('reports no match when the baseline wins and time out otherwise', () => {
     const slow = episode([[0, 0.1, 0.2, 0.3, 0.4, 0.5]], [0], ['mug']);
-    expect(computeConfidence(slow, DEFAULT_KNOBS).outcome).toEqual({ kind: 'no-match' });
+    expect(computeConfidence(slow, BASE).outcome).toEqual({ kind: 'no-match' });
     const tie = episode(
       [
         [0, 10, 20, 30],
@@ -326,7 +416,7 @@ describe('computeConfidence', () => {
       [0, 1],
       ['mug', 'bowl'],
     );
-    expect(computeConfidence(tie, DEFAULT_KNOBS).outcome).toEqual({ kind: 'time-out' });
+    expect(computeConfidence(tie, BASE).outcome).toEqual({ kind: 'time-out' });
   });
 
   it('projects late-born hypotheses forward when asked', () => {
@@ -338,8 +428,8 @@ describe('computeConfidence', () => {
       [0, 1],
       ['mug', 'bowl'],
     );
-    const plain = computeConfidence(ep, DEFAULT_KNOBS);
-    const proj = computeConfidence(ep, { ...DEFAULT_KNOBS, projectLateBorn: true });
+    const plain = computeConfidence(ep, BASE);
+    const proj = computeConfidence(ep, { ...BASE, projectLateBorn: true });
     expect(plain.objectBest[ep.width + 10]).toBe(10);
     // age 5, slope 2, full trust, missed 5 steps: 10 + 2 * 5
     expect(proj.objectBest[ep.width + 10]).toBe(20);
@@ -360,7 +450,7 @@ describe('summaries, events and queries', () => {
     }),
   ];
   const ep = generate(groups, { ...DEFAULT_EPISODE, steps: 16 }, 2);
-  const res = computeConfidence(ep, DEFAULT_KNOBS);
+  const res = computeConfidence(ep, BASE);
 
   it('summarizes each object with a top line', () => {
     const [mug, bowl] = summarize(ep, res, 'evidence', 'object', null);

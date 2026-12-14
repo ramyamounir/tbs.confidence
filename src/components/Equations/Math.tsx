@@ -53,7 +53,7 @@ export function V({ n, children }: { n: string; children: ReactNode }) {
 }
 
 /**
- * A knob in an equation. With `tab` it is a button that shows the knob tab holding its slider
+ * A knob in an equation. With `tab` it is a button that shows the knob tab holding its box
  * (and closes the dialog it is in). `n` links it to its value like `V`.
  */
 export function K({ children, tab, n }: { children: ReactNode; tab?: KnobTab; n?: string }) {
@@ -70,7 +70,7 @@ export function K({ children, tab, n }: { children: ReactNode; tab?: KnobTab; n?
       type="button"
       onClick={() => setUi({ knobTab: tab, modal: null })}
       {...v.props}
-      title={`${v.props.title ? `${v.props.title} · ` : ''}click to show its slider (${tab} tab)`}
+      title={`${v.props.title ? `${v.props.title} · ` : ''}click to show its box (${tab} tab)`}
       className={`rounded-sm font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent ${v.cls.replace('cursor-help', '')}`}
     >
       {children}

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { computeConfidence } from '../engine/confidence';
 import { buildEvents } from '../engine/events';
-import { generate } from '../engine/generate';
-import type { Experiment } from '../engine/types';
+import type { Experiment, Knobs } from '../engine/types';
+import { runFor } from '../state/run';
 import { BUILTIN_EXPERIMENTS, DEFAULT_EXPERIMENT_ID } from './builtin';
 import { parseExperiment, parseExperimentText, serializeExperiment } from './schema';
 import { readSavedExperiments, writeSavedExperiments } from './storage';
@@ -10,10 +9,11 @@ import { readSavedExperiments, writeSavedExperiments } from './storage';
 function run(id: string, patch?: (p: Experiment) => Experiment) {
   let p = BUILTIN_EXPERIMENTS.find((x) => x.id === id)!;
   if (patch) p = patch(p);
-  const ep = generate(p.groups, p.episode, p.seed);
-  const res = computeConfidence(ep, p.knobs);
+  // The episode as the app shows it: it ends at the step the done gate opens.
+  const { ep, res } = runFor(p);
   return { p, ep, res, events: buildEvents(ep, res, p.knobs.settleSteps) };
 }
+const withKnobs = (k: Partial<Knobs>) => (p: Experiment) => ({ ...p, knobs: { ...p.knobs, ...k } });
 const resets = (r: ReturnType<typeof run>) =>
   r.events.filter((e) => e.kind === 'counter-reset').length;
 
@@ -42,78 +42,78 @@ describe('built-in experiments show what their note says', () => {
   it('symmetric-object-overtakes: bowl first, reset, then 40 mug poses', () => {
     const r = run('symmetric-object-overtakes');
     expect(r.ep.count).toBe(4700);
-    expect(r.res.outcome).toEqual({ kind: 'symmetric', step: 15, object: 'mug', poses: 40 });
+    expect(r.res.outcome).toEqual({ kind: 'symmetric', step: 14, object: 'mug', poses: 40 });
     const first = r.events.find((e) => e.kind === 'topset-start')!;
     expect(first.text).toMatch(/bowl/);
     expect(resets(r)).toBe(1);
-    expect(r.res.sentCount[13]).toBeGreaterThan(0);
-    expect(r.res.sentCount[13]).toBeLessThan(40);
+    expect(r.res.sentCount[12]).toBeGreaterThan(0);
+    expect(r.res.sentCount[12]).toBeLessThan(40);
   });
 
-  it('unknown-object: no match, nothing sent, bursts keep sampling', () => {
+  it('unknown-object: not recognized against a growing baseline, recognized against a flat one', () => {
     const r = run('unknown-object');
-    expect(r.res.outcome.kind).toBe('no-match');
-    expect(r.res.firstSendStep).toBe(-1);
+    expect(r.p.knobs.r0).toBe(0.8);
+    expect(r.res.outcome.kind).toBe('time-out');
+    expect(r.res.firstSendStep).toBe(39);
     expect(r.ep.burst.reduce((s, v) => s + v, 0)).toBeGreaterThan(10);
+    const flat = run('unknown-object', withKnobs({ r0: 0 }));
+    expect(flat.res.outcome).toEqual({ kind: 'symmetric', step: 28, object: 'mug', poses: 4 });
   });
 
-  it('single-object: no match with the baseline, recognized on almost no evidence without it', () => {
+  it('single-object: a flat baseline changes nothing, a growing one gives no match', () => {
     const r = run('single-object');
     expect(r.ep.objects).toEqual(['mug']);
-    expect(r.res.outcome.kind).toBe('no-match');
-    expect(r.res.firstSendStep).toBe(-1);
-    const off = run('single-object', (p) => ({
-      ...p,
-      knobs: { ...p.knobs, baselineEnabled: false },
-    }));
-    expect(off.res.outcome).toEqual({ kind: 'symmetric', step: 5, object: 'mug', poses: 21 });
+    expect(r.res.outcome).toEqual({ kind: 'symmetric', step: 16, object: 'mug', poses: 2 });
+    const off = run('single-object', withKnobs({ baselineEnabled: false }));
+    expect(off.res.outcome).toEqual(r.res.outcome);
     for (let t = 0; t <= off.ep.steps; t++) {
       expect(off.res.objectConf[t]).toBeCloseTo(1, 5);
       expect(off.res.baselineConf[t]).toBe(0);
       expect(off.res.baselineEvidence[t]).toBeNaN();
     }
+    const grow = run('single-object', withKnobs({ r0: 0.8 }));
+    expect(grow.res.outcome.kind).toBe('no-match');
+    expect(grow.res.firstSendStep).toBe(-1);
   });
 
   it('late-born-vs-older-hypothesis: the older bowl wins; projecting late-born hypotheses lets the mug win', () => {
     const r = run('late-born-vs-older-hypothesis');
     expect(r.ep.count).toBe(2);
     expect(Array.from(r.ep.birth)).toEqual([0, 5]);
-    expect(r.res.outcome).toMatchObject({ kind: 'unique', object: 'bowl' });
-    const on = run('late-born-vs-older-hypothesis', (p) => ({
-      ...p,
-      knobs: { ...p.knobs, projectLateBorn: true },
-    }));
-    expect(on.res.outcome).toMatchObject({ kind: 'unique', object: 'mug' });
-  });
-
-  it('top-set-deleted: first set settles, empties, a burst brings a new one', () => {
-    const r = run('top-set-deleted');
-    const kinds = r.events.map((e) => e.kind);
-    const order = ['settled', 'burst', 'topset-empty', 'topset-start', 'done'].map((k) =>
-      kinds.lastIndexOf(k as (typeof kinds)[number]),
+    expect(r.res.outcome).toEqual({ kind: 'unique', step: 7, object: 'bowl' });
+    const later = run('late-born-vs-older-hypothesis', withKnobs({ minSteps: 10 }));
+    expect(later.res.outcome).toEqual({ kind: 'unique', step: 11, object: 'bowl' });
+    const on = run(
+      'late-born-vs-older-hypothesis',
+      withKnobs({ minSteps: 10, projectLateBorn: true }),
     );
-    expect(order.every((v) => v >= 0)).toBe(true);
-    expect(kinds.indexOf('settled')).toBeLessThan(kinds.indexOf('topset-empty'));
-    expect(kinds.indexOf('topset-empty')).toBeLessThan(kinds.lastIndexOf('topset-start'));
-    expect(r.res.outcome).toMatchObject({ object: 'mug' });
+    expect(on.res.outcome).toEqual({ kind: 'unique', step: 14, object: 'mug' });
   });
 
-  it('late-born-vs-baseline: projection recognizes it earlier', () => {
-    const plain = run('late-born-vs-baseline');
-    const proj = run('late-born-vs-baseline', (p) => ({
-      ...p,
-      knobs: { ...p.knobs, projectLateBorn: true },
-    }));
-    expect(plain.res.doneStep).toBeGreaterThan(20);
-    expect(proj.res.doneStep).toBeGreaterThan(0);
-    expect(proj.res.doneStep).toBeLessThan(plain.res.doneStep - 4);
+  it('top-set-deleted: recognized before the first set slows down', () => {
+    const r = run('top-set-deleted');
+    expect(r.res.outcome).toEqual({ kind: 'symmetric', step: 7, object: 'mug', poses: 20 });
+    const later = run('top-set-deleted', withKnobs({ minSteps: 12 }));
+    expect(later.res.outcome).toEqual({ kind: 'symmetric', step: 13, object: 'mug', poses: 20 });
+    expect(resets(later)).toBe(0);
   });
 
-  it('noisy-tie: the counter keeps resetting; a higher temperature keeps both poses', () => {
+  it('late-born-vs-baseline: against a growing baseline, projection recognizes it earlier', () => {
+    const flat = run('late-born-vs-baseline');
+    expect(flat.res.outcome).toEqual({ kind: 'symmetric', step: 15, object: 'mug', poses: 12 });
+    const plain = run('late-born-vs-baseline', withKnobs({ r0: 0.8 }));
+    const proj = run('late-born-vs-baseline', withKnobs({ r0: 0.8, projectLateBorn: true }));
+    expect(plain.res.doneStep).toBe(26);
+    expect(proj.res.outcome).toEqual({ kind: 'symmetric', step: 18, object: 'mug', poses: 5 });
+  });
+
+  it('noisy-tie: the counter keeps resetting; a higher temperature keeps more poses', () => {
     const r = run('noisy-tie');
-    expect(resets(r)).toBeGreaterThanOrEqual(3);
-    const warm = run('noisy-tie', (p) => ({ ...p, knobs: { ...p.knobs, d: 4 } }));
-    expect(resets(warm)).toBeLessThan(resets(r));
+    expect(resets(r)).toBe(4);
+    expect(r.res.doneStep).toBe(23);
+    const warm = run('noisy-tie', withKnobs({ dRel: 0.1 }));
+    expect(resets(warm)).toBe(1);
+    expect(warm.res.doneStep).toBe(15);
   });
 });
 
@@ -141,14 +141,18 @@ describe('experiment files', () => {
       format: 'tbp-confidence-experiment',
       groups: [{ count: 50, rateMean: 99, born: { kind: 'range', from: -5, to: 9999 } }],
       episode: { steps: 1e6 },
-      knobs: { tauTop: 7, curve: 'banana' },
+      knobs: { floor: 7, tauTop: 7, minSteps: 2.6, tempMode: 'hot', curve: 'banana' },
     });
     expect(ok.ok).toBe(true);
     if (ok.ok) {
       expect(ok.experiment.episode.steps).toBe(200);
       expect(ok.experiment.groups[0].rateMean).toBe(2);
       expect(ok.experiment.groups[0].born).toEqual({ kind: 'range', from: 0, to: 200 });
-      expect(ok.experiment.knobs.tauTop).toBe(1);
+      expect(ok.experiment.knobs.floor).toBe(1);
+      // A threshold takes any number: above 1 it simply never passes.
+      expect(ok.experiment.knobs.tauTop).toBe(7);
+      expect(ok.experiment.knobs.minSteps).toBe(3);
+      expect(ok.experiment.knobs.tempMode).toBe('relative');
       expect(ok.experiment.knobs.curve).toBe('linear');
     }
   });

@@ -43,12 +43,23 @@ export interface EpisodeKnobs {
 export const STEP_EVIDENCE_MIN = -1;
 export const STEP_EVIDENCE_MAX = 2;
 
-export type TopRule = 'tau' | 'xpercent';
+/**
+ * How the top set is picked: full confidence at or above τ_top, within x percent of the best full
+ * confidence (`xconf`), or within x percent of the highest evidence (`xpercent`, Monty's rule).
+ */
+export type TopRule = 'tau' | 'xconf' | 'xpercent';
 export type Curve = 'linear' | 'exponential' | 'power' | 'step';
 
 export interface Knobs {
-  /** Temperature: weight = 2^(E / d). */
+  /**
+   * `absolute`: weight = 2^(E / d). `relative`: the divisor is `dRel` times the best evidence of
+   * the step (at least 1), so a weight depends on the fraction below the best, not on the gap.
+   */
+  tempMode: 'absolute' | 'relative';
+  /** Temperature of the absolute mode. */
   d: number;
+  /** Temperature of the relative mode. */
+  dRel: number;
   /** `false` leaves the baseline out of the total: the best object then always has full confidence 1. */
   baselineEnabled: boolean;
   /** Baseline starting evidence and growth per step. */
@@ -66,7 +77,10 @@ export interface Knobs {
   xPercent: number;
   /** Monty `object_evidence_threshold`. */
   objectEvidenceThreshold: number;
-  /** The counter ticks when the overlap with the previous top set is above this (Monty hardcodes 0.9). */
+  /**
+   * The counter ticks when the overlap of the top set with the previous one (their intersection
+   * over their union) is above this.
+   */
   overlapThreshold: number;
 
   discountEnabled: boolean;
@@ -80,6 +94,8 @@ export interface Knobs {
 
   tauSend: number;
   tauDone: number;
+  /** The episode cannot end at or before this step, whatever the confidence (Monty `min_eval_steps`). */
+  minSteps: number;
 }
 
 export interface Experiment {
@@ -157,6 +173,8 @@ export interface Result {
   overlap: Float32Array;
   counter: Int32Array;
   discount: Float32Array;
+  /** Per step: what the evidence is divided by in the weight exponent. */
+  temp: Float32Array;
   /** NaN when the baseline is off. */
   baselineEvidence: Float32Array;
   baselineConf: Float32Array;

@@ -11,7 +11,7 @@ import {
   GatesEq,
   OutputEq,
   ProjectionEq,
-  SymmetryEvidenceEq,
+  PersistenceEq,
   TopSetEq,
   WeightEq,
 } from './formulas';
@@ -98,6 +98,17 @@ const wBase = (
   </>
 );
 
+const emax = (
+  <>
+    E<Sub>max</Sub> (best evidence)
+  </>
+);
+const dtSym = (
+  <>
+    d<Sub>t</Sub>
+  </>
+);
+
 /**
  * The confidence pipeline as six steps, each with its equation (for the current options) and the
  * values of its variables for the inspected hypothesis at the cursor step. Hovering a variable in
@@ -167,33 +178,45 @@ export function EquationsDialog({ onClose }: { onClose(): void }) {
       ];
     }
 
-    const weights: (Row | string)[] = live
-      ? [usedRow, { n: 'd', sym: 'd', val: fmt(k.d, 2), knob: true }]
-      : [dead, { n: 'd', sym: 'd', val: fmt(k.d, 2), knob: true }];
+    const rel = k.tempMode === 'relative';
+    const dt = res.temp[t];
+    let eMax = -Infinity;
+    for (let o = 0; o < ep.objects.length; o++) {
+      const v = res.objectBest[o * ep.width + t];
+      if (v > eMax) eMax = v;
+    }
+    const temp: Row[] = rel
+      ? [
+          { n: 'd', sym: 'd', val: fmt(k.dRel, 3), knob: true },
+          { n: 'Emax', sym: emax, val: fmt(eMax, 2) },
+          { n: 'dt', sym: dtSym, val: fmt(dt, 2) },
+        ]
+      : [{ n: 'd', sym: 'd', val: fmt(k.d, 2), knob: true }];
+    const weights: (Row | string)[] = live ? [usedRow, ...temp] : [dead, ...temp];
     if (k.baselineEnabled)
       weights.push(
         { n: 'E0', sym: 'E0', val: fmt(k.e0, 1), knob: true },
         { n: 'r0', sym: 'r0', val: fmt(k.r0, 2), knob: true },
         { n: 't', sym: 't (step)', val: String(t) },
       );
-    if (live) weights.push({ n: 'w', sym: 'w', val: pow(used / k.d), res: true });
+    if (live) weights.push({ n: 'w', sym: 'w', val: pow(used / dt), res: true });
     if (k.baselineEnabled)
       weights.push({
         n: 'wbase',
         sym: wBase,
-        val: pow(res.baselineEvidence[t] / k.d),
+        val: pow(res.baselineEvidence[t] / dt),
         res: !live,
       });
 
     const confidence: (Row | string)[] = live
-      ? [{ n: 'w', sym: 'w', val: pow(used / k.d) }]
+      ? [{ n: 'w', sym: 'w', val: pow(used / dt) }]
       : [dead];
     ep.objects.forEach((o, oi) => {
       const v = res.objectBest[oi * ep.width + t];
-      if (v === v) confidence.push({ n: 'bests', sym: `best w of ${o}`, val: pow(v / k.d) });
+      if (v === v) confidence.push({ n: 'bests', sym: `best w of ${o}`, val: pow(v / dt) });
     });
     if (k.baselineEnabled)
-      confidence.push({ n: 'wbase', sym: wBase, val: pow(res.baselineEvidence[t] / k.d) });
+      confidence.push({ n: 'wbase', sym: wBase, val: pow(res.baselineEvidence[t] / dt) });
     if (live) confidence.push({ n: 'c', sym: 'c', val: fmt(full, 3), res: true });
 
     const inTop = live && res.inTop[i] === 1;
@@ -204,6 +227,20 @@ export function EquationsDialog({ onClose }: { onClose(): void }) {
     if (k.topRule === 'tau') {
       if (live) topSet.push({ n: 'c', sym: 'c', val: fmt(full, 3) });
       topSet.push({ n: 'tauTop', sym: 'τ_top', val: fmt(k.tauTop, 2), knob: true });
+    } else if (k.topRule === 'xconf') {
+      if (live) topSet.push({ n: 'c', sym: 'c', val: fmt(full, 3) });
+      topSet.push(
+        {
+          n: 'cmax',
+          sym: (
+            <>
+              c<Sub>max</Sub>
+            </>
+          ),
+          val: top >= 0 ? fmt(res.objectConf[top * ep.width + t], 3) : '–',
+        },
+        { n: 'xPercent', sym: 'x%', val: `${fmt(k.xPercent, 0)}%`, knob: true },
+      );
     } else {
       if (live) topSet.push(usedRow);
       topSet.push(
@@ -267,7 +304,10 @@ export function EquationsDialog({ onClose }: { onClose(): void }) {
     gates.push(
       { n: 'bestOut', sym: 'best out', val: fmt(bestOut, 3), res: true },
       { n: 'tauDone', sym: 'τ_done', val: fmt(k.tauDone, 2), knob: true },
-      { n: 'done', sym: 'done', val: bestOut >= k.tauDone ? 'yes' : 'no' },
+      ...(k.minSteps > 0
+        ? [{ n: 'minSteps', sym: 'min_eval_steps', val: String(k.minSteps), knob: true }]
+        : []),
+      { n: 'done', sym: 'done', val: bestOut >= k.tauDone && t > k.minSteps ? 'yes' : 'no' },
     );
 
     const all = { projection, weights, confidence, topSet, discount, gates };
@@ -295,7 +335,7 @@ export function EquationsDialog({ onClose }: { onClose(): void }) {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <p className="max-w-[520px] text-[11px] text-muted">
             How a hypothesis gets its output confidence at one step. Hover a symbol to find its
-            value on the right. Blue symbols are knobs; click one to jump to its slider.
+            value on the right. Blue symbols are knobs; click one to jump to its box.
           </p>
           <span className="rounded-md border border-border bg-row-alt px-2.5 py-1 text-[11px] font-semibold text-muted">
             At step {t} · hypothesis {hypId(h)} ({ep.objects[ep.objectOf[h]]})
@@ -351,25 +391,25 @@ export function EquationsDialog({ onClose }: { onClose(): void }) {
         </Step>
         <Step
           n={4}
-          title="Top set and symmetry evidence"
+          title="Top set and persistence counter"
           rows={steps.topSet}
           state={state}
-          note={`s is the symmetry evidence. The top object is the one with the highest ${k.projectLateBorn ? 'Ê' : 'E'}. An empty top set, now or on the previous step, also resets s to 0.`}
+          note={`s is the persistence counter. The top object is the one with the highest ${k.projectLateBorn ? 'Ê' : 'E'}. An empty top set, now or on the previous step, also resets s to 0.`}
         >
           <TopSetEq k={k} link />
           <div className="mt-2">
-            <SymmetryEvidenceEq k={k} link />
+            <PersistenceEq k={k} link />
           </div>
         </Step>
         <Step
           n={5}
-          title="Symmetry discount"
+          title="Persistence discount"
           rows={steps.discount}
           state={state}
           note={
             k.discountEnabled
               ? 'D stays low while the top set is still changing and reaches 1 after N stable steps (N is required_symmetry_evidence in Monty).'
-              : '“Discount output by the symmetry counter” is off, so the output confidence equals the full confidence.'
+              : '“Discount output by the persistence counter” is off, so the output confidence equals the full confidence.'
           }
         >
           <DiscountEq k={k} link />
@@ -383,7 +423,7 @@ export function EquationsDialog({ onClose }: { onClose(): void }) {
         >
           <OutputEq />
           <div className="mt-1.5">
-            <GatesEq link />
+            <GatesEq k={k} link />
           </div>
         </Step>
       </VarContext.Provider>

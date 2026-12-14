@@ -2,7 +2,7 @@ import { valueAt, type Metric } from '../engine/summarize';
 import type { Episode, Result } from '../engine/types';
 
 /** Above this many lines only every k-th hypothesis is drawn (the summaries still use all). */
-export const MAX_LINES = 6000;
+export const MAX_LINES = 100_000;
 
 export function lineStride(visible: number): number {
   return Math.max(1, Math.ceil(visible / MAX_LINES));

@@ -11,6 +11,39 @@ export const LIMITS = {
   text: 600,
 } as const;
 
+/**
+ * What the engine can use, not what is sensible: a knob box takes any number inside these. A
+ * threshold above 1 simply never passes.
+ */
+const FREE = 1e12;
+export const KNOB_RANGES = {
+  d: [1e-6, FREE],
+  dRel: [1e-6, FREE],
+  e0: [-FREE, FREE],
+  r0: [-FREE, FREE],
+  trustSteps: [1, 1e6],
+  settleSteps: [1, 1e6],
+  tauTop: [-FREE, FREE],
+  xPercent: [-FREE, FREE],
+  objectEvidenceThreshold: [-FREE, FREE],
+  overlapThreshold: [-FREE, FREE],
+  floor: [0, 1],
+  gamma: [1e-6, 1],
+  power: [1e-6, FREE],
+  tauSend: [-FREE, FREE],
+  tauDone: [-FREE, FREE],
+  minSteps: [0, 1e6],
+} as const satisfies Partial<Record<keyof Knobs, readonly [number, number]>>;
+
+/** Limits of the episode settings, which decide how much is generated. */
+export const EPISODE_RANGES = {
+  deletionSlope: [-1, 2],
+  burstSlope: [-1, 2],
+  burstDuration: [1, 20],
+  slopeWindow: [1, 50],
+  minAge: [1, 50],
+} as const;
+
 export const FORMAT = 'tbp-confidence-experiment';
 export const VERSION = 1;
 /** Files written before experiments were called experiments. */
@@ -38,28 +71,34 @@ function oneOf<T extends string>(v: unknown, options: readonly T[], fallback: T)
 export function cleanKnobs(v: unknown): Knobs {
   const k = isObj(v) ? v : {};
   const d = DEFAULT_KNOBS;
+  const r = KNOB_RANGES;
+  const n = (key: keyof typeof KNOB_RANGES) => num(k[key], d[key], r[key][0], r[key][1]);
+  const i = (key: keyof typeof KNOB_RANGES) => Math.round(n(key));
   return {
-    d: num(k.d, d.d, 0.1, 20),
+    tempMode: oneOf(k.tempMode, ['absolute', 'relative'] as const, d.tempMode),
+    d: n('d'),
+    dRel: n('dRel'),
     // `phantomEnabled` is the name this knob had in files saved before the rename.
     baselineEnabled: bool(k.baselineEnabled ?? k.phantomEnabled, d.baselineEnabled),
-    e0: num(k.e0, d.e0, -20, 50),
-    r0: num(k.r0, d.r0, 0, 2),
+    e0: n('e0'),
+    r0: n('r0'),
     projectLateBorn: bool(k.projectLateBorn, d.projectLateBorn),
-    trustSteps: int(k.trustSteps, d.trustSteps, 1, 50),
-    settleSteps: int(k.settleSteps, d.settleSteps, 1, 50),
-    topRule: oneOf(k.topRule, ['tau', 'xpercent'] as const, d.topRule),
-    tauTop: num(k.tauTop, d.tauTop, 0, 1),
-    xPercent: num(k.xPercent, d.xPercent, 0, 100),
-    objectEvidenceThreshold: num(k.objectEvidenceThreshold, d.objectEvidenceThreshold, -50, 200),
-    overlapThreshold: num(k.overlapThreshold, d.overlapThreshold, 0, 0.99),
+    trustSteps: i('trustSteps'),
+    settleSteps: i('settleSteps'),
+    topRule: oneOf(k.topRule, ['tau', 'xconf', 'xpercent'] as const, d.topRule),
+    tauTop: n('tauTop'),
+    xPercent: n('xPercent'),
+    objectEvidenceThreshold: n('objectEvidenceThreshold'),
+    overlapThreshold: n('overlapThreshold'),
     discountEnabled: bool(k.discountEnabled, d.discountEnabled),
     curve: oneOf(k.curve, ['linear', 'exponential', 'power', 'step'] as const, d.curve),
-    floor: num(k.floor, d.floor, 0, 1),
-    gamma: num(k.gamma, d.gamma, 0.05, 0.99),
-    power: num(k.power, d.power, 0.1, 8),
+    floor: n('floor'),
+    gamma: n('gamma'),
+    power: n('power'),
     onReset: oneOf(k.onReset, ['snap', 'ramp'] as const, d.onReset),
-    tauSend: num(k.tauSend, d.tauSend, 0, 1),
-    tauDone: num(k.tauDone, d.tauDone, 0, 1),
+    tauSend: n('tauSend'),
+    tauDone: n('tauDone'),
+    minSteps: i('minSteps'),
   };
 }
 
@@ -70,11 +109,11 @@ export function cleanEpisode(v: unknown): EpisodeKnobs {
   return {
     steps,
     deletionEnabled: bool(e.deletionEnabled, d.deletionEnabled),
-    deletionSlope: num(e.deletionSlope, d.deletionSlope, -1, 2),
-    burstSlope: num(e.burstSlope, d.burstSlope, -1, 2),
-    burstDuration: int(e.burstDuration, d.burstDuration, 1, 20),
-    slopeWindow: int(e.slopeWindow, d.slopeWindow, 1, 50),
-    minAge: int(e.minAge, d.minAge, 1, 50),
+    deletionSlope: num(e.deletionSlope, d.deletionSlope, ...EPISODE_RANGES.deletionSlope),
+    burstSlope: num(e.burstSlope, d.burstSlope, ...EPISODE_RANGES.burstSlope),
+    burstDuration: int(e.burstDuration, d.burstDuration, ...EPISODE_RANGES.burstDuration),
+    slopeWindow: int(e.slopeWindow, d.slopeWindow, ...EPISODE_RANGES.slopeWindow),
+    minAge: int(e.minAge, d.minAge, ...EPISODE_RANGES.minAge),
   };
 }
 

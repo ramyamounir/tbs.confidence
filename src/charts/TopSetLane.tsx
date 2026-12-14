@@ -141,8 +141,8 @@ export function CounterLane({ g, tokens }: LaneProps) {
     <BarLane
       g={g}
       tokens={tokens}
-      title="Symmetry counter"
-      hint={`Steps in a row that the top set stayed the same (overlap with the previous step above ${overlapThreshold.toFixed(2)}). The discount reaches 1 when the counter reaches N = ${n}.`}
+      title="Persistence counter"
+      hint={`Steps in a row that the top set stayed the same (intersection over union with the previous step above ${overlapThreshold.toFixed(2)}). The discount reaches 1 when the counter reaches N = ${n}.`}
       max={n}
       id="counter"
     >

@@ -1,9 +1,8 @@
 import { useMemo, type MouseEvent, type ReactNode } from 'react';
 import { catVar, STATE_LABEL, STATE_TOKEN } from '../../charts/colors';
 import { outcomeLabel } from '../../engine/confidence';
-import { discountFor } from '../../engine/discount';
 import { stateAt } from '../../engine/summarize';
-import type { Episode, Knobs, Result } from '../../engine/types';
+import type { Episode, Result } from '../../engine/types';
 import { useEpisode, useResult } from '../../state/derived';
 import { useHover } from '../../state/hover';
 import { useAppStore } from '../../state/store';
@@ -70,73 +69,6 @@ function Bar({
       <span className="text-right font-mono text-text">{fmt(value, 2)}</span>
     </div>
   );
-}
-
-/** Plain-language reason a hypothesis is or is not sent at this step. */
-function explain(
-  ep: Episode,
-  res: Result,
-  k: Knobs,
-  h: number,
-  t: number,
-): { title: string; tone: 'ok' | 'wait' | 'off'; text: string } {
-  const state = stateAt(ep, res, h, t);
-  const i = h * ep.width + t;
-  if (state === 'unborn')
-    return {
-      title: 'Not born yet',
-      tone: 'off',
-      text: `This hypothesis is added at step ${ep.birth[h]}.`,
-    };
-  if (state === 'deleted') {
-    return {
-      title: 'Deleted',
-      tone: 'off',
-      text: `Removed at step ${ep.death[h]}: its evidence slope over the last steps fell below the deletion slope.`,
-    };
-  }
-  const full = res.full[i];
-  const disc = res.discount[t];
-  const out = full * disc;
-  if (res.sent[i] === 1) {
-    return {
-      title: 'Sent',
-      tone: 'ok',
-      text: `Output ${fmt(out)} = full ${fmt(full)} × discount ${fmt(disc)} is at or above τ_send ${fmt(k.tauSend)}.`,
-    };
-  }
-  if (full < k.tauSend) {
-    const best = res.mlh[t];
-    const gap = best >= 0 ? ep.evidence[best * ep.width + t] - ep.evidence[i] : NaN;
-    return {
-      title: 'Why is it not sent?',
-      tone: 'wait',
-      text: `Full confidence ${fmt(full)} is below τ_send ${fmt(k.tauSend)} even without any discount.${
-        gap === gap && gap > 0
-          ? ` It is ${fmt(gap)} evidence behind the best hypothesis (${hypId(best)}).`
-          : k.baselineEnabled
-            ? ' The baseline and the other objects hold the rest of the weight.'
-            : ' The other objects hold the rest of the weight.'
-      }`,
-    };
-  }
-  let need = -1;
-  for (let c = 0; c <= k.settleSteps; c++) {
-    if (full * discountFor(k, c) >= k.tauSend) {
-      need = c;
-      break;
-    }
-  }
-  const c = res.counter[t];
-  return {
-    title: 'Why is it not sent yet?',
-    tone: 'wait',
-    text: `Full confidence ${fmt(full)} would pass, but the discount ×${fmt(disc)} (counter ${c} of ${k.settleSteps}) holds output at ${fmt(out)}, ${fmt(k.tauSend - out)} below τ_send. ${
-      need > c
-        ? `It passes at counter ${need}: ${need - c} more step${need - c === 1 ? '' : 's'} with the same top set.`
-        : 'The counter has to rise first.'
-    }`,
-  };
 }
 
 /** Milestones in the life of one hypothesis. */
@@ -280,8 +212,8 @@ function HypothesisView({ h }: { h: number }) {
   const disc = res.discount[t];
   const out = full * disc;
   const g = ep.groups[ep.groupOf[h]];
-  const why = explain(ep, res, k, h, t);
-  const totalLog = live ? e / k.d - Math.log2(full) : NaN;
+  const dt = res.temp[t];
+  const totalLog = live ? e / dt - Math.log2(full) : NaN;
   const parts = ep.objects
     .map((o, oi) => ({ o, v: res.objectBest[oi * ep.width + t] }))
     .filter((p) => p.v === p.v)
@@ -295,7 +227,11 @@ function HypothesisView({ h }: { h: number }) {
   const rows: RowSpec[] = live
     ? [
         { label: 'Evidence E', value: fmt(e, 2) },
-        { label: 'Weight', sub: '2^(E / d)', value: `2^${fmt(e / k.d, 2)}` },
+        {
+          label: 'Weight',
+          sub: k.tempMode === 'relative' ? '2^(E / (d · E_max))' : '2^(E / d)',
+          value: `2^${fmt(e / dt, 2)}`,
+        },
         {
           label: 'Total',
           sub: k.baselineEnabled ? 'best of each object + baseline' : 'best of each object',
@@ -310,7 +246,11 @@ function HypothesisView({ h }: { h: number }) {
         {
           label: 'Top set',
           sub:
-            k.topRule === 'tau' ? `full ≥ τ_top ${fmt(k.tauTop)}` : `within ${k.xPercent}% of max`,
+            k.topRule === 'tau'
+              ? `full ≥ τ_top ${fmt(k.tauTop)}`
+              : k.topRule === 'xconf'
+                ? `within ${k.xPercent}% of the best confidence`
+                : `within ${k.xPercent}% of the highest evidence`,
           value:
             res.inTop[i] === 1
               ? `in · ${fmtInt(res.topSize[t])} members`
@@ -319,7 +259,7 @@ function HypothesisView({ h }: { h: number }) {
                 : 'out · below the cut',
         },
         {
-          label: 'Counter',
+          label: 'Persistence',
           sub: 'steps unchanged',
           value: `${res.counter[t]} of ${k.settleSteps}`,
         },
@@ -331,8 +271,6 @@ function HypothesisView({ h }: { h: number }) {
         },
       ]
     : [];
-  const tone =
-    why.tone === 'ok' ? 'bg-better-bg' : why.tone === 'wait' ? 'bg-warn-bg' : 'bg-row-alt';
   return (
     <>
       <div className="shrink-0 border-b border-border px-5 py-4">
@@ -397,12 +335,9 @@ function HypothesisView({ h }: { h: number }) {
         </div>
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-        <div className={`rounded-md px-3 py-2.5 ${tone}`}>
-          <div className="text-[12px] font-semibold text-text">{why.title}</div>
-          <p className="mt-0.5 text-[12px] leading-snug text-text">{why.text}</p>
-        </div>
         {live && (
           <>
+            <StripPlot h={h} />
             <Table rows={rows} />
             <div className="space-y-1.5">
               <SectionHeading as="h3" className="mb-1.5">
@@ -425,7 +360,6 @@ function HypothesisView({ h }: { h: number }) {
                 ]}
               />
             </div>
-            <StripPlot h={h} />
           </>
         )}
         <div>
@@ -499,11 +433,11 @@ function EpisodeView() {
               value: res.topSize[t] > 0 ? `${fmtInt(res.topSize[t])} hypotheses` : 'empty',
             },
             {
-              label: 'Overlap',
+              label: 'IoU',
               sub: 'with the previous step',
               value: res.overlap[t] === res.overlap[t] ? fmt(res.overlap[t], 2) : '–',
             },
-            { label: 'Counter', value: `${res.counter[t]} of ${k.settleSteps}` },
+            { label: 'Persistence', value: `${res.counter[t]} of ${k.settleSteps}` },
             { label: 'Discount', value: `×${fmt(res.discount[t], 2)}` },
             { label: 'Best output', value: fmt(res.bestOutput[t], 3) },
             {

@@ -1,10 +1,11 @@
+import type { ReactNode } from 'react';
 import type { Knobs } from '../../engine/types';
 import type { KnobTab } from '../../state/store';
 import { Eq, Frac, Gap, K, Sub, Sup, V } from './Math';
 
 /**
  * The equations of the confidence pipeline, written for the current options (projection, baseline,
- * top-set rule, discount curve). `link`: knob symbols jump to their slider (used in the dialog).
+ * top-set rule, discount curve). `link`: knob symbols jump to their box (used in the dialog).
  * Variable names (`n`) are the keys of the values listed next to the equations in the dialog.
  */
 interface P {
@@ -79,12 +80,37 @@ export function WeightEq({ k, link }: P) {
       d
     </K>
   );
+  const rel = k.tempMode === 'relative';
+  const div = rel ? (
+    <V n="dt">
+      d<Sub>t</Sub>
+    </V>
+  ) : (
+    d
+  );
+  return (
+    <>
+      {rel && (
+        <Eq className="mb-2">
+          {div} = {d} · max(1,{' '}
+          <V n="Emax">
+            E<Sub>max</Sub>
+          </V>
+          )
+        </Eq>
+      )}
+      <WeightLine k={k} t={t} div={div} />
+    </>
+  );
+}
+
+function WeightLine({ k, t, div }: { k: Knobs; t: KnobTab | undefined; div: ReactNode }) {
   return (
     <Eq>
       <span>
         <V n="w">w</V> = 2
         <Sup>
-          <Used k={k} /> / {d}
+          <Used k={k} /> / {div}
         </Sup>
       </span>
       {k.baselineEnabled && (
@@ -103,7 +129,7 @@ export function WeightEq({ k, link }: P) {
             <K tab={t} n="r0">
               r0
             </K>{' '}
-            · <V n="t">t</V>) / {d}
+            · <V n="t">t</V>) / {div}
           </Sup>
         </span>
       )}
@@ -139,7 +165,7 @@ export function ConfidenceEq({ k }: P) {
 }
 
 export function TopSetEq({ k, link }: P) {
-  const t = tab(link, 'symmetry');
+  const t = tab(link, 'persistence');
   const e = k.projectLateBorn ? 'Ê' : 'E';
   if (k.topRule === 'tau')
     return (
@@ -148,6 +174,20 @@ export function TopSetEq({ k, link }: P) {
         <K tab={t} n="tauTop">
           τ_top
         </K>{' '}
+        {'}'}
+      </Eq>
+    );
+  if (k.topRule === 'xconf')
+    return (
+      <Eq>
+        <V n="S">S</V> = {'{'} h of the <V n="top">top object</V> : <V n="c">c</V> ≥ (1 −{' '}
+        <K tab={t} n="xPercent">
+          x%
+        </K>
+        ) ·{' '}
+        <V n="cmax">
+          c<Sub>max</Sub>
+        </V>{' '}
         {'}'}
       </Eq>
     );
@@ -176,8 +216,8 @@ export function TopSetEq({ k, link }: P) {
   );
 }
 
-export function SymmetryEvidenceEq({ k, link }: P) {
-  const t = tab(link, 'symmetry');
+export function PersistenceEq({ k, link }: P) {
+  const t = tab(link, 'persistence');
   return (
     <Eq>
       <span>
@@ -188,7 +228,11 @@ export function SymmetryEvidenceEq({ k, link }: P) {
               |S<Sub>prev</Sub> ∩ S|
             </>
           }
-          den={<V n="S">|S|</V>}
+          den={
+            <>
+              |S<Sub>prev</Sub> ∪ S|
+            </>
+          }
         />
       </span>
       <span>
@@ -204,7 +248,7 @@ export function SymmetryEvidenceEq({ k, link }: P) {
 }
 
 export function DiscountEq({ k, link }: P) {
-  const t = tab(link, 'symmetry');
+  const t = tab(link, 'persistence');
   const D = <V n="D">D</V>;
   if (!k.discountEnabled) return <Eq>{D} = 1</Eq>;
   const N = (
@@ -295,7 +339,7 @@ export function OutputEq() {
   );
 }
 
-export function GatesEq({ link }: { link?: boolean }) {
+export function GatesEq({ k, link }: P) {
   const t = tab(link, 'gates');
   return (
     <Eq>
@@ -311,6 +355,15 @@ export function GatesEq({ link }: { link?: boolean }) {
         <K tab={t} n="tauDone">
           τ_done
         </K>
+        {k.minSteps > 0 && (
+          <>
+            {' '}
+            and step &gt;{' '}
+            <K tab={t} n="minSteps">
+              {k.minSteps}
+            </K>
+          </>
+        )}
       </span>
     </Eq>
   );

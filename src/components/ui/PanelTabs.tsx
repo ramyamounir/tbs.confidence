@@ -48,7 +48,7 @@ export function PanelTabs<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={onKeyDown}
-      className="flex gap-3.5 border-b border-border"
+      className="flex gap-2 border-b border-border"
     >
       {tabs.map((t) => {
         const selected = t.id === value;
@@ -68,7 +68,7 @@ export function PanelTabs<T extends string>({
             tabIndex={selected ? 0 : -1}
             title={t.title}
             onClick={() => !t.disabled && onChange(t.id)}
-            className={`-mb-px border-b-2 pb-1.5 font-semibold tracking-wide text-[11px] uppercase ${
+            className={`-mb-px border-b-2 pb-1.5 font-semibold text-[11px] uppercase ${
               selected
                 ? 'border-accent text-text'
                 : t.disabled

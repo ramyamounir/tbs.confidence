@@ -8,7 +8,7 @@ import { isEdited, isOwn, useAppStore } from '../../state/store';
 import { fmt, fmtInt } from '../../util/format';
 import { Button } from '../ui/Button';
 import { SegmentedControl } from '../ui/SegmentedControl';
-import { NumberField, Slider } from '../ui/Slider';
+import { KnobField, NumberField, Slider } from '../ui/Slider';
 import { TextInput } from '../ui/TextInput';
 import { Toggle } from '../ui/Toggle';
 import { KnobTabs } from './KnobTabs';
@@ -34,6 +34,8 @@ function ExperimentSection() {
   const selectGroup = useAppStore((s) => s.selectGroup);
   const setGroupEnabled = useAppStore((s) => s.setGroupEnabled);
   const addGroup = useAppStore((s) => s.addGroup);
+  const baseSeed = useAppStore((s) => s.base.seed);
+  const setSeed = useAppStore((s) => s.setSeed);
   const ep = useEpisode();
   const counts = useMemo(() => {
     const per = new Array<number>(ep.groups.length).fill(0);
@@ -79,6 +81,18 @@ function ExperimentSection() {
         <span className="min-w-0 truncate font-mono text-[12px] text-text">{experiment.name}</span>
         <span className="shrink-0 text-[11px] text-faint">change ▾</span>
       </button>
+      <div className="mt-2">
+        <KnobField
+          integer
+          label="Seed"
+          value={experiment.seed}
+          defaultValue={baseSeed}
+          min={0}
+          max={999999}
+          onChange={setSeed}
+          title="Same seed, same hypotheses: change it to draw the groups again"
+        />
+      </div>
       <div className="mt-3 flex items-baseline justify-between text-[11px]">
         <span className="font-semibold text-muted">Hypothesis groups</span>
         <span className="font-mono text-faint">{fmtInt(ep.count)} hypotheses</span>

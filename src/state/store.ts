@@ -12,10 +12,11 @@ import {
   withOnlyObject,
   withSelected,
 } from './rules';
+import { runSteps } from './run';
 import { readStoredTheme, readSystemPrefersDark, resolveTheme } from '../theme/themeStorage';
 
 export type Theme = 'light' | 'dark' | 'system';
-export type KnobTab = 'episode' | 'confidence' | 'symmetry' | 'gates';
+export type KnobTab = 'confidence' | 'persistence' | 'gates' | 'sampling';
 export type Show = 'top' | 'object' | 'all' | 'selection';
 export type ColorBy = 'object' | 'group' | 'state';
 export type TableTab = 'objects' | 'groups' | 'hypotheses' | 'selection' | 'events';
@@ -24,7 +25,7 @@ export type ModalKind =
   'experiments' | 'new' | 'saveAs' | 'rename' | 'export' | 'shortcuts' | 'equations';
 export type SelectMode = 'replace' | 'add' | 'toggle';
 
-export const KNOB_TABS: KnobTab[] = ['episode', 'confidence', 'symmetry', 'gates'];
+export const KNOB_TABS: KnobTab[] = ['confidence', 'persistence', 'gates', 'sampling'];
 
 export interface ViewState {
   show: Show;
@@ -158,7 +159,7 @@ function initialView(p: Experiment): ViewState {
     color: 'object',
     query: '',
     selectRule: '',
-    step: Math.min(p.episode.steps, 13),
+    step: Math.min(runSteps(p), 13),
   };
 }
 
@@ -194,7 +195,7 @@ export function createAppStore(storage?: Storage) {
             ...dropSelected(s.view),
             // An id list names hypotheses that no longer exist; a rule by name is applied again.
             selectRule: s.view.selectRule.startsWith('#') ? '' : s.view.selectRule,
-            step: clampStep(s.view.step, experiment.episode.steps),
+            step: clampStep(s.view.step, runSteps(experiment)),
             object: objects.has(s.view.object) ? s.view.object : (active[0]?.object ?? ''),
           },
           objectsOf(experiment),
@@ -222,7 +223,7 @@ export function createAppStore(storage?: Storage) {
         sidebarOpen: typeof innerWidth !== 'number' || innerWidth >= 900,
         inspectorOpen: true,
         modal: null,
-        knobTab: 'episode',
+        knobTab: 'confidence',
         tableTab: 'groups',
         rowFilter: 'all',
         toast: null,
@@ -258,9 +259,12 @@ export function createAppStore(storage?: Storage) {
         })),
       resetExperiment: () => get().loadExperiment(get().base),
       setKnobs: (patch) =>
-        set((s) => ({
-          experiment: { ...s.experiment, knobs: { ...s.experiment.knobs, ...patch } },
-        })),
+        set((s) => {
+          const experiment = { ...s.experiment, knobs: { ...s.experiment.knobs, ...patch } };
+          // The episode ends where the done gate opens, which the knobs move.
+          const step = clampStep(s.view.step, runSteps(experiment));
+          return { experiment, view: step === s.view.step ? s.view : { ...s.view, step } };
+        }),
       setEpisode: (patch) => regen({ episode: { ...get().experiment.episode, ...patch } }),
       setSeed: (seed) => regen({ seed: Math.max(0, Math.round(seed)) }),
       updateGroup: (id, patch) => {
@@ -407,7 +411,7 @@ export function createAppStore(storage?: Storage) {
           return { view };
         }),
       setStep: (step) =>
-        set((s) => ({ view: { ...s.view, step: clampStep(step, s.experiment.episode.steps) } })),
+        set((s) => ({ view: { ...s.view, step: clampStep(step, runSteps(s.experiment)) } })),
       toggleObject: (object) =>
         set((s) => {
           const objects = objectsOf(s.experiment);
